@@ -20,7 +20,7 @@ function makeCurve(k) { const n = 1024, c = new Float32Array(n); for (let i = 0;
 
 export function audioInit() {
   if (AU.hold) return;
-  if (AU.a) { if (AU.a.state === 'suspended') AU.a.resume(); return; }
+  if (AU.a) { if (AU.a.state !== 'running') AU.a.resume().catch(() => {}); return; } // ('interrupted' on iOS)
   const AC = window.AudioContext || /** @type {any} */ (window).webkitAudioContext; if (!AC) return;
   try {
     const a = new AC(); AU.a = a;
@@ -33,6 +33,13 @@ export function audioInit() {
     AU.nb = b; AU.curve = makeCurve(3);
     buildEngine(); buildSurface(); Music.init();
   } catch (e) { console.error(e); AU.a = null; }
+}
+
+
+// the page is out of sight (another tab or app, screen off): silence, and back again
+export function audioSleep(on) {
+  if (!AU.a || AU.hold) return;
+  if (on) AU.a.suspend().catch(() => {}); else audioInit();
 }
 
 

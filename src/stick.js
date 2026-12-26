@@ -1,3 +1,9 @@
+// ---------- keys ----------
+// the name a key is held under: letters without upper and lower case, so W pressed alone and let go with Shift is the same key
+
+export const keyName = k => k.length === 1 ? k.toLowerCase() : k;
+
+
 // ---------- virtual stick (touch, alternative steering) ----------
 // Pure math, so it can be tested without a page: the finger is (dx, dy) away from the middle of the stick, r is how far
 // the knob may go. Inside the dead zone (a quarter of r) the car rolls out; outside it drives towards the angle.

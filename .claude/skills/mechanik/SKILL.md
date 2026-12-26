@@ -19,7 +19,7 @@ Kurzabriss, damit nicht jede Aufgabe mit Code-Lesen beginnt. Fundstellen sind Fu
   3. Kollisionen: Hindernisse aus `T.grid` (`nearObstacles`, Radius `o.r + 9`), Kartenrand (10 px), `eventCollisions` (Kois, Kipper, Reifen, Hook `collisions`, Kühe), Auto gegen Auto (Abstand 18, nicht bei `ghost`/`fall`/anderem `lvl`; Hindernisse mit `down` nur für `lvl` 2, mit `up` nur für `lvl` 1)
   4. Boden je Auto (nur am Boden, `z == 0`, nicht `fall`): `c.surf = T.ter[j]`, Waschen, **tiefes Wasser**, Matsch/Zement, flaches Wasser, Boost, Öl → `groundFx` (Cup 3) → Hook `ground` → Reifenspuren auf `tctx` → `updateProgress` und `c.safe`
   5. `moveCamera`
-- Zustände (`G.state`) und Wechsel: `state.js` `setState`; Liste in `g.js`. Pause hält alles an.
+- Zustände (`G.state`) und Wechsel: `state.js` `setState`; Liste in `g.js`. Pause hält alles an; wird die Seite verborgen (`visibilitychange` in `main.js`), geht ein Rennen von selbst in die Pause und der Ton schweigt.
 
 ## 2. Die Strecke im Speicher (`G.T`)
 
@@ -130,7 +130,7 @@ Die Physik liest den Code am Auto-Mittelpunkt (ein Pixel), gesetzt im Boden-Teil
 ## 9. Fortschritt, Runden, Platzierung
 
 - `updateProgress` (`physics.js`): nächster Mittellinien-Index im Fenster ±40 (bei > 70 px Abstand alles; dann kann der Hook `progress(c, best)` den Index korrigieren, wenn Teile der Mittellinie nah beieinander liegen: Wüste, Feld gegen Pyramide), `c.off` = Abstand. 4 Checkpoints je Viertel; Runde zählt, wenn Checkpoint 0 nach den anderen erreicht wird. Ziel nach `LAPS = 3`, `finishRace` (`race.js`).
-- Platz: `rank.js` `score = (lap − 1)·N + idx`. Startaufstellung: `startRace`, Reihen 22 px Abstand, ±13 seitlich, ab 12 Indizes vor der Linie.
+- Platz: `rank.js` `score = (lap − 1)·N + idx`; steht ein Auto mit `cp` 1 im letzten Viertel, wurde es nach Rundenbeginn über die Linie zurückgeschoben und zählt eine Runde weniger. Startaufstellung: `startRace`, Reihen 22 px Abstand, ±13 seitlich, ab 12 Indizes vor der Linie.
 - Gelber Pfeil zurück zur Straße, wenn `off > HALF + 20` (nicht auf Steinen, Zweitweg, Boxengasse, im Flug).
 
 ## 10. Ereignisse (`events.js`, `undo.js`)
@@ -147,7 +147,7 @@ Reihenfolge: `base` → Reifenspuren `tctx` → Wasserglitzern → Strand → Ti
 
 ## 12. Zustand, Menüs, Speichern, Ton
 
-- `g.js`: `G` (Rennen), `UI` (Menüs), `PREFS` (Auswahl). Speichern nur über `save.js` (`getItem`/`setItem`, Präfix `mudracer-`); Rekorde `timetrial.js`, Cups und Pokale `cups.js`, Lackierung `cars.js`.
+- `g.js`: `G` (Rennen), `UI` (Menüs), `PREFS` (Auswahl). Speichern nur über `save.js` (`getItem`/`setItem`, Präfix `mudracer-`); Rekorde `timetrial.js` (Geist gepackt als Text `z`, alte mit Liste `g` laden weiter), Cups und Pokale `cups.js` (`awardCup` speichert am Ende des letzten Rennens, die Siegerehrung zeigt nur), `setItem` gibt `false`, wenn nichts gespeichert wurde, Lackierung `cars.js`.
 - Menüs: `menus.js` (Tasten, Klicks, Optionen, Pause), `screens.js`, `carselect.js`, `cupselect.js`, `raceopts.js` (`FX_NAMES`), `custom.js`, `shop.js`. Grand Prix: `race.js` `startGP`, Punkte `rank.js` `POINTS`.
 - Ton: `audio.js` (`SFX`, Hupen, Motor), Musik `music.js` (`SONGS`, `swap` wechselt das Lied z. B. in der letzten Runde).
 - Matschfahrt: eigene Welt `run.js` (`G.T.run`, nach oben, Ziel `finishY`).

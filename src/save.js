@@ -1,11 +1,12 @@
 // ---------- the save game ----------
 // Everything the game keeps lives in localStorage under keys that start with 'mudracer-' (car, paint, cups, trophies, records,
 // settings). The keys are never renamed or given a new meaning (ANALYSE.md: "Spielstände bleiben gültig"); new data gets new keys.
-// SAVE_VERSION counts changes of the format as a whole and is kept in 'mudracer-save'; 1 = the keys as they have always been.
+// SAVE_VERSION counts changes of the format as a whole and is kept in 'mudracer-save'; 1 = the keys as they have always been,
+// 2 = time trial records with a packed ghost (timetrial.js; the old ones still load, but an older game cannot read the new ones).
 // All access goes through here: a browser without storage (private mode, blocked site data, tests) simply keeps nothing.
 // The whole save can be written to a file and read back (options menu), e.g. to move it to another device.
 
-export const PREFIX = 'mudracer-', SAVE_VERSION = 1, VERSION_KEY = PREFIX + 'save';
+export const PREFIX = 'mudracer-', SAVE_VERSION = 2, VERSION_KEY = PREFIX + 'save';
 
 function store() { try { return globalThis.localStorage || null; } catch (e) { return null; } }
 
@@ -23,7 +24,7 @@ export function getJSON(key, fallback = null) {
 
 export const setJSON = (key, value) => setItem(key, JSON.stringify(value));
 
-if (getItem(VERSION_KEY) === null) setItem(VERSION_KEY, SAVE_VERSION);
+if (getInt(VERSION_KEY) < SAVE_VERSION) setItem(VERSION_KEY, SAVE_VERSION);
 
 // ----- export and import -----
 

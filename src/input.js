@@ -1,5 +1,5 @@
 import { VH, VW, cv } from './core.js';
-import { stickRead } from './stick.js';
+import { keyName, stickRead } from './stick.js';
 
 // ---------- input ----------
 // The menus (menus.js) and the sound (main.js: audio may only start after a touch or key) register what happens on a key
@@ -23,7 +23,7 @@ const KEYS = { left: ['ArrowLeft', 'a', 'A'], right: ['ArrowRight', 'd', 'D'], u
 export const is = (k, g) => KEYS[g].includes(k);
 
 
-export const held = g => KEYS[g].some(k => keys[k]);
+export const held = g => KEYS[g].some(k => keys[keyName(k)]);
 
 
 addEventListener('keydown', e => {
@@ -31,12 +31,13 @@ addEventListener('keydown', e => {
   if (e.key.startsWith('Arrow') || e.key === ' ' || e.key === 'Backspace') e.preventDefault();
   H.touch();
   touchOn = false;
-  if (!keys[e.key]) H.press(e.key);
-  keys[e.key] = true;
+  const k = keyName(e.key);
+  if (!keys[k]) H.press(e.key);
+  keys[k] = true;
 });
 
 
-addEventListener('keyup', e => { keys[e.key] = false; });
+addEventListener('keyup', e => { keys[keyName(e.key)] = false; });
 
 
 /** lets go of every key (focus lost, or the bug window takes the keyboard) */

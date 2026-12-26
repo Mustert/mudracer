@@ -414,7 +414,8 @@ function drawFinish() {
     const fast = Math.min(...G.tt.laps);
     text(G.tt.newBest ? 'NEUER REKORD!' : 'GESCHAFFT!', VW / 2, y + 12 + Math.round(Math.sin(G.time * 6) * 2), 16, G.tt.newBest ? '#ffd23f' : '#ffffff', 'center');
     text(fmtTime(G.tt.total), VW / 2, y + 40, 16, '#ffffff', 'center');
-    text(G.tt.diff === null ? 'ERSTE BESTZEIT' : fmtDelta(G.tt.diff) + ' ZUR BESTZEIT', VW / 2, y + 64, 8, G.tt.diff === null || G.tt.diff < 0 ? '#7bd37b' : '#ff6b6b', 'center');
+    if (G.tt.unsaved) text('NICHT GESPEICHERT', VW / 2, y + 64, 8, '#ff6b6b', 'center');
+    else text(G.tt.diff === null ? 'ERSTE BESTZEIT' : fmtDelta(G.tt.diff) + ' ZUR BESTZEIT', VW / 2, y + 64, 8, G.tt.diff === null || G.tt.diff < 0 ? '#7bd37b' : '#ff6b6b', 'center');
     G.tt.laps.forEach((l, i) => {
       text('RUNDE ' + (i + 1), x + 28, y + 84 + i * 14, 8, '#d8c4a8');
       text(fmtTime(l), x + w - 28, y + 84 + i * 14, 8, l === fast ? '#7bd37b' : '#fff3dc', 'right');

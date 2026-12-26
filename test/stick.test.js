@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { STICK_DEAD, stickRead } from '../src/stick.js';
+import { keyName, STICK_DEAD, stickRead } from '../src/stick.js';
 
 describe('virtual stick', () => {
   it('keeps still inside the dead zone', () => {
@@ -16,5 +16,13 @@ describe('virtual stick', () => {
     expect(s.x).toBeCloseTo(0);
     expect(s.y).toBeCloseTo(-1);
     expect(s.ang).toBeCloseTo(-Math.PI / 2);
+  });
+});
+
+describe('keys', () => {
+  it('a letter is the same key with and without Shift, other keys keep their name', () => {
+    expect(keyName('W')).toBe(keyName('w'));
+    expect(keyName('ArrowUp')).toBe('ArrowUp');
+    expect(keyName(' ')).toBe(' ');
   });
 });

@@ -1,6 +1,7 @@
-import { PREFS } from './g.js';
+import { G, PREFS } from './g.js';
 import { getItem, setItem } from './save.js';
 import { CAR_DEFS } from './cars.js';
+import { standings } from './rank.js';
 import { TRACKS } from './tracks.js';
 
 // ---------- cups: a Grand Prix is one cup (a short series of races). The first win of a cup unlocks its reward car ----------
@@ -55,9 +56,28 @@ export function loadBestPlace(cup, def, d) {
   try { const v = parseInt(getItem(placeKey(cup, def, d)), 10); return v >= 1 ? v : 0; } catch (e) { return 0; }
 }
 
+// false: it could not be saved (storage full or blocked)
 export function saveBestPlace(cup, def, place, d) {
   const old = loadBestPlace(cup, def, d);
-  if (!old || place < old) try { setItem(placeKey(cup, def, d), String(place)); } catch (e) {}
+  return !old || place < old ? setItem(placeKey(cup, def, d), String(place)) : true;
+}
+
+// The end of a cup: the final table, the trophy and the new car, saved at once. Called when the last race is over (race.js finishRace),
+// so whoever leaves before the award ceremony keeps everything; the ceremony only shows it.
+// The custom cup has no trophies and unlocks nothing; the kids mode wins trophies (LEICHT) but does not unlock cars for the normal game.
+// trophy: the difficulty when the place is better than the best one so far (a new cup in gold, silver or bronze, or a new ribbon)
+export function awardCup() {
+  const gp = G.gp; if (gp.award) return gp.award;
+  const sorted = standings(), won = sorted[0].me, cup = gp.cup, d = gp.diff, mine = sorted.find(e => e.me), place = sorted.indexOf(mine) + 1;
+  let newCar = null, trophy = -1, saved = true;
+  if (!cup.custom) {
+    const old = loadBestPlace(cup, mine.def, d);
+    if (!old || place < old) trophy = d;
+    saved = saveBestPlace(cup, mine.def, place, d);
+    if (won && !PREFS.kids && markCupWon(cup)) newCar = cupReward(cup) || null;
+  }
+  gp.award = { sorted, won, newCar, trophy, diff: d, place, def: mine.def, saved };
+  return gp.award;
 }
 
 // a trophy is the cup won (first place in the final standings) on that difficulty

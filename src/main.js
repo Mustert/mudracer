@@ -1,13 +1,13 @@
 import { G, PREFS, UI } from './g.js';
-import { audioInit } from './audio.js';
+import { audioInit, audioSleep } from './audio.js';
 import { makeClock } from './clock.js';
 import { FONT, VH, VW, angDiff, ctx } from './core.js';
 import { drawRace } from './draw.js';
 import { ERR, reportError } from './errors.js';
 import { idleWork } from './idle.js';
-import { setInputHandlers } from './input.js';
+import { releaseKeys, setInputHandlers } from './input.js';
 import { runPrefetch } from './run.js';
-import { gearVisible, menuBtnVisible } from './menus.js';
+import { gearVisible, menuBtnVisible, openPause } from './menus.js';
 import { cam } from './state.js';
 import { drawGear, drawMenuBtn, drawOptions, drawPause, drawState } from './ui.js';
 import { update } from './update.js';
@@ -99,6 +99,12 @@ audioInit();
 
 addEventListener('pointerup', audioInit);
 setInputHandlers({ touch: audioInit });
+
+// the page goes out of sight (another tab or app, the screen goes dark): the race waits in the pause menu and the sound stops
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { releaseKeys(); if (G.state === 'race' || G.state === 'countdown') openPause(true); }
+  audioSleep(document.hidden);
+});
 
 // dev server only: F8 writes down a bug or an idea (bugreport.js)
 if (import.meta.env.DEV) import('./bugreport.js').then(m2 => { bug = m2; });

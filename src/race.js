@@ -1,13 +1,13 @@
 import { G, PREFS } from './g.js';
 import { AU, SFX } from './audio.js';
 import { CAR_DEFS, GENERICS, carSet, completeSet, isLocked, keepSets } from './cars.js';
-import { cupReward, cupTrackIdx, loadBestPlace, markCupWon, saveBestPlace } from './cups.js';
+import { awardCup, cupTrackIdx } from './cups.js';
 import { aiSkill, curDiff, fxActive } from './diff.js';
 import { setupEvents } from './events.js';
 import { loadThen, raceSets } from './idle.js';
 import { VH, VW, clamp, rng } from './core.js';
 import { setState } from './state.js';
-import { POINTS, score, standings } from './rank.js';
+import { POINTS, score } from './rank.js';
 import { cam } from './state.js';
 import { loadRecord, saveRecord, ttLap, ttSample } from './timetrial.js';
 import { TRACKS, newTrains, tctx, trimTracks, useTrack } from './tracks.js';
@@ -85,29 +85,21 @@ export function startRace() {
 
 export function finishRace() {
   const order = [...G.cars].sort((a, b) => score(b) - score(a));
-  if (G.mode === 'gp') order.forEach((c, i) => { c.entry.last = POINTS[i] || 0; c.entry.pts += c.entry.last; });
+  if (G.mode === 'gp') {
+    order.forEach((c, i) => { c.entry.last = POINTS[i] || 0; c.entry.pts += c.entry.last; });
+    if (G.gp.race === G.gp.tracks.length - 1) awardCup(); // the last race: trophy and new car are saved now, not at the ceremony
+  }
   if (G.mode === 'tt' && !G.tt.done) {
     ttLap(); ttSample(G.player); G.tt.done = true;
     const prev = G.tt.rec0;
     G.tt.total = G.tt.t; G.tt.diff = prev ? G.tt.t - prev.t : null;
-    if (!prev || G.tt.t < prev.t) { G.tt.newBest = true; saveRecord(G.T, G.player.def, { t: G.tt.t, laps: G.tt.laps, g: G.tt.rec }); }
+    if (!prev || G.tt.t < prev.t) { G.tt.newBest = true; G.tt.unsaved = !saveRecord(G.T, G.player.def, { t: G.tt.t, laps: G.tt.laps, g: G.tt.rec }); }
   }
 }
 
 
 export function beginCeremony() {
-  const sorted = standings(), won = sorted[0].me, cup = G.gp.cup, d = G.gp.diff;
-  let newCar = null, trophy = -1;
-  const mine = sorted.find(e => e.me), place = sorted.indexOf(mine) + 1;
-  // the custom cup has no trophies and unlocks nothing; the kids mode wins trophies (LEICHT) but does not unlock cars for the normal game.
-  // trophy: the difficulty when the place is better than the best one so far (a new cup in gold, silver or bronze, or a new ribbon)
-  if (!cup.custom) {
-    const old = loadBestPlace(cup, mine.def, d);
-    if (!old || place < old) trophy = d;
-    saveBestPlace(cup, mine.def, place, d);
-    if (won && !PREFS.kids && markCupWon(cup)) newCar = cupReward(cup) || null;
-  }
-  G.ceremony = { sorted, won, newCar, trophy, diff: d, place, def: mine.def };
+  G.ceremony = awardCup(); // (already saved when the last race ended)
   G.parts = [];
   setState('ceremony');
   SFX.fanfare();

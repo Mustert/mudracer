@@ -225,6 +225,7 @@ export function drawCeremony() {
       text('GEWONNEN!', VW / 2, y + 76, 16, '#ffd23f', 'center');
     }
   }
+  if (!cer.saved) text('NICHT GESPEICHERT', VW / 2, 28, 8, '#ff6b6b', 'center');
   if (t > 3 && blink()) text('TASTE = MENUE', VW / 2, 258, 8, '#d8c4a8', 'center');
 }
 

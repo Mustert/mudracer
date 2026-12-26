@@ -1,3 +1,8 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Mudracer</title>
 <style>
   :root {
@@ -64,6 +69,8 @@
   #bug button:hover, #bug button:focus-visible { background: #e8a860; color: #1b120c; outline: none; }
   .bugflash { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 10; padding: 8px 12px; background: #2a1c12; border: 2px solid #e8a860; color: var(--ink); font: 8px "Press Start 2P", monospace; pointer-events: none; }
 </style>
+</head>
+<body>
 
 <div id="wrap"><canvas id="game" width="480" height="270" aria-label="Mudracer Spielfeld"></canvas></div>
 <div id="touch" hidden data-mode="menu">
@@ -78,3 +85,5 @@
 </div>
 
 <script type="module" src="/src/main.js"></script>
+</body>
+</html>

@@ -40,9 +40,30 @@ export function convertRecord(r, f) {
 }
 
 
+// The ghost takes most of a record (about 27 KB as a list of numbers, and there is a record for every track and car: more than a browser
+// keeps). It is saved as one string z: every number as the difference to the same number of the sample before, one character for
+// -40..40 (code 80 + difference), anything bigger as '!<difference>;'. Records with a list g still load.
+export function packGhost(g) {
+  let z = '';
+  for (let i = 0; i < g.length; i++) { const d = g[i] - (i < 4 ? 0 : g[i - 4]); z += Math.abs(d) <= 40 ? String.fromCharCode(80 + d) : '!' + d + ';'; }
+  return z;
+}
+
+export function unpackGhost(z) {
+  const g = [];
+  for (let k = 0; k < z.length; k++) {
+    let d = z.charCodeAt(k) - 80;
+    if (z[k] === '!') { const e = z.indexOf(';', k); if (e < 0) return []; d = parseInt(z.slice(k + 1, e), 10); k = e; }
+    g.push(d + (g.length < 4 ? 0 : g[g.length - 4]));
+  }
+  return g;
+}
+
+
 export function loadRecord(t, def) {
   try {
     const r = JSON.parse(getItem(ttKey(t, def)));
+    if (r && !r.g && typeof r.z === 'string') { r.g = unpackGhost(r.z); delete r.z; }
     if (r && r.t > 0 && Array.isArray(r.laps) && Array.isArray(r.g) && r.g.length >= 8 && r.g.length % 4 === 0) {
       const f = r.v === BAL ? 1 : BAL_OLD[t.name] && BAL_OLD[t.name][def.k];
       return f && f !== 1 ? convertRecord(r, f) : r;
@@ -52,7 +73,8 @@ export function loadRecord(t, def) {
 }
 
 
-export function saveRecord(t, def, r) { try { setItem(ttKey(t, def), JSON.stringify({ ...r, v: BAL })); } catch (e) {} }
+// false: it could not be saved (storage full or blocked), the result screen says so
+export function saveRecord(t, def, r) { return setItem(ttKey(t, def), JSON.stringify({ t: r.t, laps: r.laps, z: packGhost(r.g), v: BAL })); }
 
 
 export function fmtTime(s) {
