@@ -586,6 +586,8 @@ Streckenereignis: (Vorschlag) Ausbruch ab Runde 2: Lavabomben schlagen auf der S
 ## 11. Dschungel
 Status: **Rev 2 umgesetzt** auf Branch `map_pack` (2026-11-20, Plan `plaene/DSCHUNGEL_REV2.md`; Streckenname `DSCHUNGEL`, `rev: 2`, Theme `dschungel`, Musik `jungle` in Schichten nach Runden, Streckenereignisse Bäume `baeume`, Krokodile `kroko` und Steinkugel `steinkugel` (neu, eigener Schalter); Code in `src/junglemap.js` und `src/jungle.js`; Karte 1700×1150, Runde 30–34 s mit dem Bot). Im Cup PLATIN eingetragen. Abnahme durch den Nutzer offen (ROADMAP 1S11-10).
 
+**Idee (2026-12-26, noch nicht entschieden):** Den Dschungel vielleicht durch einen **Dino-Park** austauschen (ROADMAP E10).
+
 ### Rev 2: das Flusstal (gilt, `rev: 2`; ersetzt den Prototyp darunter)
 Ein Fluss kommt als Wasserfall vom Tafelberg am Nordrand, läuft durch eine Schlucht, breit und tief durch die Mitte (niemand kürzt ab) und am Südrand hinaus. Rundenverlauf gegen den Uhrzeigersinn:
 1. **Startgerade** unten links nach Osten, Expeditionslager links davon (Zelte, Jeep, Kisten, Funkmast, Hängematte, Lagerfeuer, ein Forscher, der vor der Steinkugel wegrennt).

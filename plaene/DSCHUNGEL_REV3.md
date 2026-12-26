@@ -1,5 +1,7 @@
 # DSCHUNGEL Rev 3 – Umsetzungsplan
 
+**Zuerst klären (2026-12-26):** Der Nutzer überlegt, den Dschungel durch einen Dino-Park zu ersetzen (ROADMAP E10). Rev 3 erst beginnen, wenn das entschieden ist.
+
 Stand: 2026-11-21, Branch `map_pack`. Vorschlag von Claude nach der ersten Testfahrt von Rev 2 (8 Testmeldungen vom 2026-11-21, ROADMAP 1S11-13 bis 1S11-20). Noch nicht begonnen; vor der Umsetzung die offenen Fragen klären (ROADMAP 1S11-19). Grundlage: Rev 2 (`plaene/DSCHUNGEL_REV2.md`, Abschnitt „Umsetzung“), Skills `strecke` und `mechanik` (Abschnitt 17), Streckendesign-Grundsätze in `CLAUDE.md`.
 
 Grobes Mockup von Claude (ersetzt kein Mockup des Nutzers): [mockups/DSCHUNGEL_REV3.svg](mockups/DSCHUNGEL_REV3.svg)
