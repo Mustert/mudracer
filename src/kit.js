@@ -9,7 +9,7 @@ import { polyPts } from './volcanomap.js';
 // - darkRect: a light map over one rectangle of the world (dark, torches and car lamps cut holes into it), drawn in world coordinates
 // - smin: a smooth minimum (walls and massifs that melt into one shape, 1S9-9)
 // - edgeCircles: solid circles along the outline of a free area (they follow the drawn edge, so the picture and the collision agree)
-// - stampWay: a narrow way of its own (a polyline with rounded corners), stamped over a distance buffer: jungle (boardwalk, trail, grotto), space (forks, bay, detour)
+// - stampWay: a narrow way of its own (a polyline with rounded corners), stamped over a distance buffer: jungle (boardwalk, trail, grotto), space (forks, decontamination hall)
 
 // a warning triangle (yellow, black rim and exclamation mark), its tip at x, y
 export function warnSign(x, y) {

@@ -216,9 +216,13 @@ export const SFX = {
   rockBreak: () => { noise({ type: 'lowpass', f: 1600, to: 200, d: .35, vol: .35 }); for (let i = 0; i < 5; i++) noise({ t: i * .03, type: 'bandpass', f: 1200 + i * 400, q: 2, d: .04, vol: .1 }); },
   thruster: () => noise({ type: 'highpass', f: 3000, a: .005, d: .08, vol: .05 }),
   airlock: v => { noise({ type: 'highpass', f: 2200, to: 5000, a: .02, hold: .35, d: .5, vol: .18 * v }); voice({ type: 'square', f: 220, a: .003, hold: .05, d: .05, vol: .04 * v, lp: 900 }); },
-  holeOpen: () => { voice({ type: 'sawtooth', f: 400, to: 40, a: .05, hold: .6, d: 1.4, vol: .12, lp: 900 }); noise({ type: 'lowpass', f: 1200, to: 80, a: .2, hold: .6, d: 1.5, vol: .3 }); voice({ f: 50, to: 30, a: .3, hold: .8, d: 1, vol: .3 }); },
+  // (the hole and the meteorites stay about as loud as the song: louder and longer they covered it, which sounded as if the music had stopped, 1S12-8)
+  holeOpen: () => { voice({ type: 'sawtooth', f: 90, to: 160, a: .05, hold: .15, d: .5, vol: .05, lp: 700 }); noise({ type: 'lowpass', f: 900, to: 200, a: .02, hold: .1, d: .5, vol: .1 }); voice({ f: 55, to: 45, a: .02, hold: .2, d: .5, vol: .11 }); },
   // the black hole about to open (a deep rumble that rises), the long slow jump over the crater of the moon (a soft whoosh that floats)
-  holeWarn: () => { voice({ type: 'sawtooth', f: 36, to: 70, a: 1.2, hold: .8, d: .8, vol: .1, lp: 300 }); noise({ type: 'lowpass', f: 120, to: 600, a: 1.5, hold: .5, d: .6, vol: .16 }); },
+  holeWarn: () => { voice({ type: 'sawtooth', f: 36, to: 70, a: 1.2, hold: .5, d: .5, vol: .05, lp: 300 }); for (const t of [0, .5, 1, 1.5, 2]) voice({ t, type: 'square', f: 988, to: 1318, a: .005, hold: .07, d: .07, vol: .028, lp: 3500 }); },
+  // a meteorite: the whistle of its fall that gets lower with a quick alarm, the strike
+  meteor: () => { voice({ type: 'sine', f: 2400, to: 500, a: .3, hold: 1.2, d: .4, vol: .05 }); for (const t of [0, .4, .8, 1.1, 1.35, 1.55, 1.7]) voice({ t, type: 'square', f: 1480, a: .003, hold: .06, d: .05, vol: .035, lp: 4000 }); },
+  impact: v => { noise({ type: 'lowpass', f: 1800, to: 120, a: .004, hold: .05, d: .5, vol: .26 * v }); voice({ f: 95, to: 38, a: .004, hold: .05, d: .4, vol: .26 * v }); },
   moonJump: v => { noise({ type: 'bandpass', f: 500, to: 1400, a: .1, hold: .5, d: .9, vol: .12 * v, q: 2 }); voice({ type: 'sine', f: 220, to: 440, a: .1, hold: .6, d: .8, vol: .05 * v }); },
   holeHum: v => voice({ type: 'sawtooth', f: 46, to: 40, a: .6, hold: 1, d: 1.2, vol: .07 * v, lp: 260 }),
   // rainbow: a unicorn neighing (it warbles down), glitter (little bells going up), a lightning strike (a crack, then the boom), a car buzzing
