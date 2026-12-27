@@ -69,7 +69,7 @@ export const THEMES = {
   // the flat chocolate of the streams is milk brown with a cream rim (mud colours: it must stand out from the black liquorice)
   suess: { ...MUDDY, mud: ['#8a5030', '#7a4428', '#9a5c38'], mudEdge: '#f6e6cc', mudHi: '#d09a70', mudP: ['#8a5030', '#9a5c38', '#7a4428', '#c08060'], mudTrail: ['#6a3a20', '#8a5030'], goo: 'choco', goo2: 'caramel',
     water: ['#40200f', '#4a2615', '#56301c', '#70422a'], shore: ['#fff8ec', '#f6e6cc'], grass: ['#f7b6d0', '#f2a8c6', '#fbc6dc'], grassEdge: '#e48cb2', tuft: '#ffffff',
-    track: ['#2a2028', '#241b22', '#30262e'], trackEdge: '#0e080c', trail: '#e48cb2', roadTrail: '#4a3a44', trailA: .1, decor: 'suess', tree: 'none', treeCol: ['#000000', '#000000', '#000000', '#3a1a24'], trees: 0,
+    track: ['#2a2028', '#241b22', '#30262e'], trackEdge: '#0e080c', trail: '#e48cb2', roadTrail: '#4a3a44', trailA: .1, decor: 'suess', tree: 'none', treeCol: ['#000000', '#000000', '#000000', '#3a1a24'], trees: 0, ownGround: true,
     ambient: 'butterfly', landCol: ['#ff4d6d', '#ffd93d', '#6bcb77', '#4d96ff', '#ffffff'] },
   // kids' room: the printed road of the play mat, parquet (terrain 30, slippery), the bed and the desk up high, plasticine instead of mud in four
   // colours (goo 'knete': colourful cars), the robot vacuum spits cars out grey (the cement set, see toys.js)
@@ -698,7 +698,11 @@ function* buildTrack(def, ti) {
       const f = s / st, cx = c0[0] + (c1[0] - c0[0]) * f, cy = c0[1] + (c1[1] - c0[1]) * f, rad = c0[2] + (c1[2] - c0[2]) * f, R = Math.ceil(rad + 4);
       for (let y = Math.max(0, Math.floor(cy - R)); y <= Math.min(MH - 1, Math.ceil(cy + R)); y++)
         for (let x = Math.max(0, Math.floor(cx - R)); x <= Math.min(MW - 1, Math.ceil(cx + R)); x++)
-          if (Math.hypot(x + .5 - cx, y + .5 - cy) < rad + (vnoise(x * .12, y * .12, sd + 9) - .5) * 4) deep[y * MW + x] = 1;
+{
+          const j = y * MW + x; if (deep[j]) continue;
+          const q = Math.hypot(x + .5 - cx, y + .5 - cy) - rad; // (the noise moves the rim by less than 2 px: it is only asked for there)
+          if (q < -2.01 || (q < 2.01 && q + rad < rad + (vnoise(x * .12, y * .12, sd + 9) - .5) * 4)) deep[j] = 1;
+        }
     }
   };
   (def.rivers || []).forEach(ch => { for (let k = 1; k < ch.length; k++) capsule(ch[k - 1], ch[k]); });
@@ -783,9 +787,9 @@ function* buildTrack(def, ti) {
   const PEB = [hex('#e2cda6'), hex('#86653f')];
   const PLANK = [hex('#8d8373'), hex('#7a7163')], BAL = ['#8a8580', '#77726c', '#9c968f'].map(hex), SLEEPER = [hex('#6b4a2e'), hex('#56391f')], RAIL = [hex('#d5dae2'), hex('#6f757d')];
   const mudPix = [], watPix = [], starPix = [];
-  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+  for (let y = th.ownGround ? MH : 0; y < MH; y++) for (let x = 0; x < MW; x++) { // (th.ownGround: the map module paints all the ground itself: toymap.js, suessmap.js, rainbowmap.js)
     const j = y * MW + x, t = ter[j];
-    if ((th.space && t !== 4) || th.ownGround) { if (x === MW - 1 && y % 12 === 11) yield .4 + .3 * y / MH; continue; } // (space and the kids' room paint all their ground themselves, spacemap.js, toymap.js)
+    if (th.space && t !== 4) { if (x === MW - 1 && y % 12 === 11) yield .4 + .3 * y / MH; continue; } // (space paints its ground itself, spacemap.js)
     const nv = vnoise(x / 9, y / 9, sd), h = hash(x, y, sd);
     let col;
     if (bridgeMask[j]) {

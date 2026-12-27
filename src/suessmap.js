@@ -83,7 +83,8 @@ export function* suessTerrain(S) {
   const Rm = (x, y) => RA[Math.round((Math.atan2(y + .5 - my, x + .5 - mx) / TAU + 1) % 1 * 720)];
   const mb = [Math.max(0, mx - mr - 50), Math.max(0, my - mr - 50), Math.min(MW - 1, mx + mr + 50), Math.min(MH - 1, my + mr + 50)];
   for (let y = mb[1]; y <= mb[3]; y++) for (let x = mb[0]; x <= mb[2]; x++) {
-    const j = y * MW + x, d = Math.hypot(x + .5 - mx, y + .5 - my), R = Rm(x, y);
+    const j = y * MW + x, qx = x + .5 - mx, qy = y + .5 - my, d2 = qx * qx + qy * qy; if (d2 > (mr + 50) ** 2) continue; // (the outline swings by at most 14 px)
+    const d = Math.sqrt(d2), R = Rm(x, y);
     if (d < R) { if (deep[j]) kind[j] = KR.cascade; else if (ter[j] === 0) kind[j] = dist[j] > HALF + 18 ? KR.mtn : KR.slope; }
     else if (d < R + 28 && ter[j] === 0) kind[j] = KR.slope;
   }
@@ -264,10 +265,19 @@ export function* paintSuess(S) {
 
   yield;
   // ----- the ground -----
-  for (let j = 0; j < A; j++) {
-    if (j % 40000 === 39999) yield;
+  // the sugar ground in the colours of the theme (th.ownGround: the core paints nothing here, it would paint road, lake and factory twice)
+  const th = S.th, GRS = th.grass.map(hex), GE = hex(th.grassEdge), TU = hex(th.tuft), SHO = th.shore.map(hex);
+  const sugar = (j, x, y) => {
+    const h = hash(x, y, sd);
+    if (shore[j]) return SHO[h < .5 ? 0 : 1];
+    if (dist[j] < HALF + 2.5) return GE;
+    if (h < .025 || hash(x, y + 1, sd) < .025 || hash(x, y + 2, sd) < .012) return TU;
+    const v = vnoise(x / 9, y / 9, sd) * .7 + h * .3; return v < .38 ? GRS[1] : v > .66 ? GRS[2] : GRS[0];
+  };
+  // (a plain function per strip: the first build in a page is slow inside a generator)
+  const ground = (j0, j1) => { for (let j = j0; j < j1; j++) {
     const t = ter[j], kd = KD[j];
-    if (t === 0 && !kd) continue; // (the sugar ground: the core paints it in the colours of the theme)
+    if (t === 0 && !kd) { set(j, sugar(j, j % MW, j / MW | 0)); continue; }
     const x = j % MW, y = j / MW | 0, h = hash(x, y, sd + 140), NV = () => vnoise(x / 8, y / 8, sd + 141), dd = dist[j];
     let c;
     if (kd === KR.mtn || kd === KR.slope || kd === KR.rill || kd === KR.cascade) {
@@ -329,7 +339,7 @@ export function* paintSuess(S) {
       if (h < .015) caraPix.push(j);
     } else if (t === GUM) {
       c = nb(j, isGum) ? K.gumD : NV() > .62 ? K.gumH : K.gum;
-    } else if (t === 4) continue; // (fizz pads below)
+    } else if (t === 4) c = K.lic; // (fizz pads below)
     else if (t === 5) {
       // the chocolate river and lake: dark, swirls, glossy highlights
       const v = vnoise(x / 18, y / 10, sd + 144), sw = Math.abs(vnoise(x / 16, y / 16, sd + 145) - .5);
@@ -368,19 +378,22 @@ export function* paintSuess(S) {
       c = NV() > .62 ? K.lic2 : h < .5 ? K.lic : K.lic1;
       if (!lane && Math.abs(o + HALF * .4) < 1.3 && (i % 9) > 1) c = K.licH; else if (!lane && Math.abs(o + HALF * .4 + 2) < .8 && (i % 13) > 6) c = K.licH2;
       if (lane ? nb(j, k => ter[k] !== 0 || KD[k] === KR.dough) : dd > HALF - 2.2) c = K.licE; else if (!lane && Math.abs(o) < 1.3 && i % 16 < 8) c = K.dash;
-    } else continue;
+    } else c = sugar(j, x, y);
     set(j, c);
-  }
+  } };
+  for (let j = 0; j < A; j += 40000) { ground(j, Math.min(A, j + 40000)); yield; }
   for (const w of RT.mtnWalls.concat(RT.hedgeWalls, RT.islandWalls, RT.factoryWalls)) walls.push(w);
   yield;
 
   // ----- shadows: the hedge, the brittle islands, the mountain cast a shadow to the bottom right -----
-  const shaded = new Uint8Array(A);
-  for (const [x0, y0, x1, y1] of RT.boxes) for (let y = Math.max(6, y0); y <= Math.min(MH - 1, y1 + 6); y++) for (let x = Math.max(6, x0); x <= Math.min(MW - 1, x1 + 6); x++) {
+  const shaded = new Uint8Array(A), far2 = (def.mountain[2] + 20) ** 2; // (nothing further from the summit is in its shadow: no angle to work out there)
+  const shade = ([x0, y0, x1, y1]) => { for (let y = Math.max(6, y0); y <= Math.min(MH - 1, y1 + 6); y++) for (let x = Math.max(6, x0); x <= Math.min(MW - 1, x1 + 6); x++) {
     const j = y * MW + x; if (shaded[j] || (KD[j] && KD[j] !== KR.slope && KD[j] !== KR.rill) || ter[j] === 5) continue;
     for (let q = 2; q <= 5; q++) { const k = KD[j - q * MW - q]; if (k === KR.hedge || k === KR.island || k === KR.mtn) { dk(x, y, .72 + q * .04); shaded[j] = 1; break; } }
-    if (!shaded[j] && ter[j] <= 1 && Math.hypot(x - 14 - mx, y - 14 - my) < RT.Rm(x - 14, y - 14) * .97) { dk(x, y, .8); shaded[j] = 1; } // (the mountain casts a long shadow)
-  }
+    const sx = x - 14 - mx, sy = y - 14 - my, s2 = sx * sx + sy * sy;
+    if (!shaded[j] && ter[j] <= 1 && s2 < far2 && Math.sqrt(s2) < RT.Rm(x - 14, y - 14) * .97) { dk(x, y, .8); shaded[j] = 1; } // (the mountain casts a long shadow)
+  } };
+  for (const b of RT.boxes) shade(b);
   yield;
   startLine(S);
 
@@ -394,7 +407,7 @@ export function* paintSuess(S) {
   // ----- the bridges: rails along both sides (solid). Waffle rolls on the waffle bridge, brittle posts on the brittle bridge -----
   for (let i = 0; i < N; i += 3) if (isBridge[i]) for (const s of [-1, 1]) walls.push({ x: path[i].x + nrm[i].x * s * HALF, y: path[i].y + nrm[i].y * s * HALF, r: 3 });
   for (let j = 0; j < A; j++) {
-    if (!isBridge[near[j]] || dist[j] < HALF - 3 || dist[j] > HALF + 3) continue;
+    if (dist[j] < HALF - 3 || dist[j] > HALF + 3 || !isBridge[near[j]]) continue;
     const dd = dist[j], i = near[j], x = j % MW, y = j / MW | 0, waffle = y < 600;
     if (dd > HALF + 1.5) { if (ter[j] === 5) set(j, K.dpE); continue; }
     setT(x, y, dd < HALF - 2.2 || dd > HALF + .8 ? (waffle ? K.waE : K.brE) : (i >> 1) % 2 ? (waffle ? hex('#f2d08a') : K.brN) : (waffle ? hex('#c8904a') : K.br));
@@ -642,11 +655,12 @@ export function* paintSuess(S) {
       for (let s = 0; s <= st; s++) {
         const f = s / st, along = L[q - 1] + seg * f, cx = ax + (bx - ax) * f, cy = ay + (by - ay) * f, w = half * (.6 + .7 * smooth(along / len)), R2 = Math.ceil(w + 3);
         for (let y = Math.max(0, Math.floor(cy - R2)); y <= Math.min(MH - 1, cy + R2); y++) for (let x = Math.max(0, Math.floor(cx - R2)); x <= Math.min(MW - 1, cx + R2); x++) {
-          const j = y * MW + x, kd = KD[j], t = ter[j];
+          const j = y * MW + x, qx = x + .5 - cx, qy = y + .5 - cy, q2 = qx * qx + qy * qy; if (q2 > (w + 3) ** 2 || best.has(j)) continue; // (the noise moves the rim by at most 3 px; the first piece that reaches a pixel counts)
+          const kd = KD[j], t = ter[j];
           if (t === 5 || t === 4 || t === MARSH || t === CARA || kd === KR.hedge || kd === KR.island || kd === KR.fwall || (wallMask[j] && kd !== KR.mtn) || bridgeMask[j]) continue;
           if (dist[j] < HALF + 2 && off(j) * side < 3) continue;
-          if (Math.hypot(x + .5 - cx, y + .5 - cy) > w + (vnoise(x * .12, y * .12, sd + 154 + k) - .5) * 6) continue;
-          const o = best.get(j); if (o === undefined || along < o) best.set(j, along);
+          if (Math.sqrt(q2) > w + (vnoise(x * .12, y * .12, sd + 154 + k) - .5) * 6) continue;
+          best.set(j, along);
         }
       }
     }
