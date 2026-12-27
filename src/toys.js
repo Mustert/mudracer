@@ -1,47 +1,43 @@
 import { G } from './g.js';
 import { SFX, noise, voice } from './audio.js';
-import { HALF, LAPS, MAXS, SS, TAU, VH, VW, angDiff, clamp, ctx, hash, mk, rotIndex } from './core.js';
+import { HALF, LAPS, SS, TAU, VH, VW, angDiff, clamp, ctx, hash, mk, rotIndex } from './core.js';
 import { R1, disc } from './gfx.js';
 import { nearObstacles } from './grid.js';
 import { darkRect, warnAt } from './kit.js';
 import { addP } from './particles.js';
-import { fallCar, inView, near } from './trackfx.js';
+import { inView, near } from './trackfx.js';
 import { tctx } from './tracks.js';
-import { DUST, FLOORU, KD, PAINT, PLATE, STEPS, loopAt, loopSpeed } from './toymap.js';
+import { DUST, FLOORU, KD, PLATE, loopAt, loopSpeed } from './toymap.js';
 import { bctx, snap } from './undo.js';
 
-// ---------- Spielzimmer Rev 2 while racing (plaene/SPIELZIMMER_REV2.md) ----------
-// Levels: the cars are toy cars in a kids' room; c.lvl 2 floor, 1 bed, 3 desk, 4 inside the marble run. The level follows where a car has been
-// (toyGround): up the ramp of books onto the bed, up the stairs of blocks onto the desk, onto the desk from the pillow; a car up there that leaves
-// the bed falls and lands UNDER the bed (it drives on there, the way under the bed), one that leaves the desk is set back on the desk. Up there a
-// car is drawn bigger with its shadow further away; cars only collide with cars on the same level (update.js; walls with `down` only stop the
-// cars on the floor, `up` only the cars on the bed). The bed is a picture of its own over the floor (hook deck): the cars under it are hidden
-// below it; when you are under it yourself the bed is gone, it is dark (a light map), you see the slats above you and light falls in at the sides.
-// Up on the bed the car reads the top of the bed (toymap.js bedT), not the floor under it.
+// ---------- Spielzimmer Rev 3 while racing (plaene/SPIELZIMMER_REV2.md, "Nacharbeit") ----------
+// Everything happens on the floor; the way leads under the bed. The bed is a picture of its own that lies over the cars; when you come near one of its
+// two gates it fades away and you see what is under it: dark (a light map), light falls in at the gates and along the open side, faint slats
+// above you. Side ways: the trail through the dust (shorter, but slow and grey), the lane full of plasticine, the wash bay.
 // Event "spielzeug": the wooden train goes round its loop and stops at its station (wooden barriers close; you can drive through them, they fold
-// away; the train throws you round), a wind-up car drives straight across the rug, marbles roll out of the marble run across the way into the
+// away; the train throws you round), a wind-up car drives straight across the rug, marbles roll out of a glass jar across the way into the
 // town (a rattle first), the domino tower in the town falls across the way when you touch it (then you bump over the dominoes; 20 s later it
 // stands up again).
-// Event "saugroboter": from lap 2 the robot vacuum leaves its dock (a beep, blue blinking) and drives over the floor; when it has caught nobody for
-// a while it hunts the nearest car on the floor (a warning triangle when it heads for you). It pulls the cars near it and swallows the ones that
-// come too close, spits them out behind it, dusty grey. It eats marbles, fallen dominoes, the plasticine and the tyre marks. Never under the bed,
-// never up on the furniture.
-// Event "schlafenszeit": in the last lap the lamp flickers, a click, the light goes out: dark with headlights, the star projector on the desk
-// throws turning stars and a moon over the room, the night light at the wall keeps the start line and the grid in light, a gap of light under the
+// Event "saugroboter": in lap 2 the robot vacuum wakes up in its dock (a beep, blue blinking) and then cleans the ROUTE: it drives along the whole way on
+// the floor (from the bed round the start straight, through the town to the other side of the bed and back), so everybody meets it. When a car comes
+// near in front of it, its light turns red, it beeps and moves over to the side the car is on (a warning triangle when it is you). Whoever comes into
+// its ring is pulled over and held back, whoever touches it is swallowed and spat out behind it, dusty grey. It leaves the start line free (it drives
+// round it). It eats marbles, fallen dominoes, the patches of plasticine and the tyre marks. Never under the bed.
+// Event "schlafenszeit": in the last lap the lamp flickers, a click, the light goes out: dark with headlights, the star projector on the
+// night table throws turning beams of light full of stars over the floor round it, the night light at the wall keeps the start line and the grid in light, a gap of light under the
 // door. Fields in T.ev start with toy (T22).
 
 const TRAIN = { v: 62, n: 3, gap: 19, hit: 12, stop: 3, warn: 58 };
 const WIND = { v: 58, run: 7, wind: 2.2, r: 9 };
 const MARBLE = { every: 6.5, warn: 1.1, v: 96, r: 5, rest: 5 };
 const DOMINO = { dt: .07, back: 20, rise: .6 };
-const ROBOT = { v: 46, hunt: 60, pull: 95, reach: 85, eat: 19, r: 16, bored: 7, turn: 1.4 };
-const TUBE = { v: 118, out: 140 };
+const ROBOT = { v: 50, hunt: 62, side: 24, weave: 16, calm: 4, spared: 9, reach: 88, pull: 58, base: 12, drag: 1.5, eat: 21, r: 16, see: 130, wait: 2.4, swing: 54 };
 const NIGHT = { flick: 1.1 };
-// the computer cars: who takes the way under the bed (by difficulty), who keeps the gas on over the pillow (the rest falls short now and then)
-const AI = { under: [.75, .45, .15], jump: [.75, .92, 1], paint: [.7, .5, .35], dirty: [.4, .55, .7], dodge: [-6, 0, 6] };
+// the computer cars, by difficulty: which off-road cars take the trail through the dust and the lane of plasticine (a few others by mistake), how dirty a car
+// has to be for the wash bay, how far they keep from the robot
+const AI = { dust: [.35, .5, .7], knete: [.4, .55, .7], slip: [.12, .06, 0], dirty: [.4, .55, .7], dodge: [3, 5, 8] };
 const vol = (x, y, k = 1) => clamp(1 - near(x, y) / 380, 0, 1) * k;
 const lastLap = () => !!G.player && G.player.lap >= LAPS && (G.state === 'race' || G.state === 'finish');
-const inRng = (i, a, b, N) => (i - a + N) % N <= (b - a + N) % N;
 const inBed = (S, x, y) => x >= S.bed[0] && x < S.bed[2] && y >= S.bed[1] && y < S.bed[3];
 const jOf = (T, x, y) => clamp(y | 0, 0, T.H - 1) * T.W + clamp(x | 0, 0, T.W - 1);
 
@@ -54,6 +50,7 @@ const SND = {
   marbles: v => { for (let i = 0; i < 8; i++) voice({ t: i * .09 + Math.random() * .03, f: 2200 + Math.random() * 1800, a: .001, d: .05, vol: .06 * v }); },
   marbleHit: v => { voice({ f: 2600, to: 1800, a: .001, d: .08, vol: .1 * v }); noise({ type: 'highpass', f: 4000, d: .02, vol: .1 * v }); },
   slurp: v => { noise({ type: 'bandpass', f: 300, to: 3400, a: .05, hold: .25, d: .25, vol: .3 * v, q: 2 }); voice({ type: 'sawtooth', f: 240, to: 70, a: .02, hold: .2, d: .3, vol: .07 * v, lp: 900 }); },
+  suck: v => { noise({ type: 'bandpass', f: 500 + 700 * v, to: 900 + 1400 * v, a: .12, hold: .22, d: .2, vol: .2 * v, q: 1.4 }); },
   chew: v => { for (let i = 0; i < 12; i++) noise({ t: i * .07, type: 'bandpass', f: 900 + (i % 3) * 600, q: 3, d: .035, vol: .13 * v }); },
   spit: v => { voice({ f: 520, to: 140, d: .16, vol: .25 * v }); noise({ type: 'lowpass', f: 1600, to: 300, d: .18, vol: .22 * v }); },
   beep: () => { for (const [t, f] of [[0, 1568], [.16, 2093], [.32, 1568]]) voice({ t, type: 'square', f, a: .003, hold: .07, d: .05, vol: .05, lp: 4000 }); },
@@ -61,13 +58,8 @@ const SND = {
   brush: v => { for (let i = 0; i < 7; i++) noise({ t: i * .08, type: 'bandpass', f: 1300 + (i % 2) * 500, q: 1.2, a: .02, d: .06, vol: .14 * v }); },
   click: () => { noise({ type: 'highpass', f: 3000, d: .02, vol: .3 }); voice({ type: 'square', f: 1400, d: .015, vol: .08, lp: 4000 }); },
   flicker: () => { for (let i = 0; i < 6; i++) noise({ t: i * .16 + Math.random() * .05, type: 'bandpass', f: 120, q: 4, d: .05, vol: .12 }); },
-  boing: v => { voice({ type: 'sine', f: 160, to: 540, a: .005, d: .3, vol: .22 * v }); voice({ t: .05, type: 'triangle', f: 330, to: 260, a: .01, d: .25, vol: .06 * v }); },
-  puff: v => { noise({ type: 'lowpass', f: 700, to: 300, a: .01, d: .14, vol: .14 * v }); },
-  tube: v => { for (let i = 0; i < 10; i++) voice({ t: i * .05, f: 600 + i * 90, a: .002, d: .04, vol: .05 * v }); noise({ type: 'bandpass', f: 400, to: 2400, a: .05, hold: .3, d: .2, vol: .1 * v, q: 2 }); },
   plink: () => { for (const [t, f] of [[0, 1568], [.08, 2093], [.16, 2637]]) voice({ t, f, a: .002, d: .25, vol: .05 }); },
-  whistle: v => { voice({ type: 'sine', f: 1900, to: 500, a: .01, d: .5, vol: .09 * v }); },
   dust: v => { noise({ type: 'bandpass', f: 900, to: 500, q: .8, a: .04, d: .2, vol: .1 * v }); },
-  step: v => { noise({ type: 'bandpass', f: 1700, q: 3, d: .025, vol: .16 * v }); voice({ type: 'triangle', f: 380, to: 300, d: .04, vol: .06 * v }); },
   growl: v => { voice({ type: 'sawtooth', f: 70, to: 55, a: .1, hold: .4, d: .4, vol: .07 * v, lp: 400 }); noise({ type: 'lowpass', f: 300, a: .1, hold: .3, d: .3, vol: .06 * v }); },
 };
 
@@ -75,11 +67,11 @@ function initToys(T) {
   const ev = T.ev, S = T.toys;
   ev.toyOn = false; ev.toyRobotOn = false; ev.toyNightOn = false;
   ev.toyGate = S.cross.map(() => 0); ev.toyKnock = S.cross.map(() => [0, 0]); ev.toyClosed = S.cross.map(() => false);
+  S.under = false; S.open = 0;
   // the train waits at its station at the top of the loop (that is where it stays when the event is off)
   ev.toyTrain = { th: -Math.PI / 2, wait: 2, prev: -Math.PI / 2 };
   ev.toyWind = null; ev.toyMarbles = []; ev.toyMarbleN = 0; ev.toyMarbleNext = 5; ev.toyMarbleWarn = 0; ev.toyDomino = null; ev.toyRobot = null;
   ev.toyDark = 0; ev.toyDarkOn = false; ev.toyFlick = 0; ev.toyKnete = S.knete.map(() => true); ev.toyFade = 0; ev.toyGrowl = 3; ev.obst = [];
-  S.under = false;
 }
 
 function initToyEvents(T) {
@@ -89,8 +81,12 @@ function initToyEvents(T) {
 }
 
 function initRobot(T) {
-  const [x, y] = T.toys.robot.dock;
-  T.ev.toyRobotOn = true; T.ev.toyRobot = { x: x + 26, y, a: 0, out: false, n: 0, chew: 0, humT: 0, eaten: 0, idle: 0, prey: null, blink: 0 };
+  const S = T.toys, [x, y] = S.robot.dock, N = T.N, iA = (S.outI + 34) % N, iB = (S.inI - 34 + N) % N;
+  // its way: the points of the centre line on the floor, from where the way comes out of the bed (iA) over the start line to where it goes in (len
+  // points); p = where it is, o = how far beside the middle; it starts on the start straight beside its dock, against the traffic
+  let q0 = 0, bd = 1e9; const len = (iB - iA + N) % N;
+  for (let q = 0; q < len; q++) { const p = T.path[(iA + q) % N], d = Math.hypot(p.x - x, p.y - y); if (d < bd) { bd = d; q0 = q; } }
+  T.ev.toyRobotOn = true; T.ev.toyRobot = { x: x + 26, y, a: 0, out: false, wait: ROBOT.wait, dock: true, iA, len, p: q0, dir: -1, o: 0, chew: 0, calm: 0, humT: 0, suckT: 0, eaten: 0, prey: null, pull: null, blink: 0 };
 }
 
 function initNight(T) { T.ev.toyNightOn = true; }
@@ -99,13 +95,10 @@ function initNight(T) { T.ev.toyNightOn = true; }
 
 function toyUpdate(T, dt) {
   const ev = T.ev, S = T.toys, P = G.player;
-  for (const c of G.cars) if (!c.lvl) { c.lvl = 2; c.h = 0; }
-  // where you are: under the bed (dark, the bed picture is gone)
-  S.under = !!(P && P.lvl === 2 && P.fall <= 0 && inBed(S, P.x, P.y));
-  for (const c of G.cars) {
-    if (c.z > 0 && !c.boinged) { c.boinged = true; if (c.idx >= S.lipI - 30 && c.idx <= S.lipI + 40) SND.boing(c.ai ? vol(c.x, c.y, .4) : 1); else if (!c.ai) SND.puff(1); }
-    if (c.z <= 0) c.boinged = false;
-  }
+  // where you are: under the bed (the music is muffled, no sunbeams); near its gates the bed fades away so that you see the way under it in time
+  S.under = !!(P && P.fall <= 0 && inBed(S, P.x, P.y));
+  const gate = P && S.gates.some(([gx, gy], k) => Math.hypot(P.x - gx, P.y - gy) < (k ? 60 : 130));
+  S.open = clamp(S.open + (S.under || gate ? 3 : -3) * dt, 0, 1);
   updateTrain(T, dt);
   if (ev.toyOn) { updateWind(T, dt); updateMarbles(T, dt); updateDomino(T, dt); }
   if (ev.toyRobotOn) updateRobot(T, dt);
@@ -118,12 +111,12 @@ function toyUpdate(T, dt) {
   ev.toyDark = clamp(ev.toyDark + (ev.toyDarkOn ? dt / .5 : -dt), 0, 1);
   // the computer cars steer round the robot, the wind-up car and rolling marbles
   const ob = ev.obst; ob.length = 0;
-  const R = ev.toyRobot; if (R && R.out) ob.push({ x: R.x, y: R.y, r: ROBOT.r + AI.dodge[G.raceDiff || 0] });
+  const R = ev.toyRobot; if (R && R.out) for (const q of [0, 40]) ob.push({ x: R.x + Math.cos(R.a) * q, y: R.y + Math.sin(R.a) * q, r: ROBOT.r + AI.dodge[G.raceDiff || 0] }); // (it comes towards them: they see it early)
   if (ev.toyWind) ob.push({ x: ev.toyWind.x, y: ev.toyWind.y, r: WIND.r });
   for (const m of ev.toyMarbles) if (Math.hypot(m.vx, m.vy) > 20) ob.push({ x: m.x, y: m.y, r: MARBLE.r });
   // the car wash: soap bubbles
   const W = S.wash;
-  if (inView(W.x, W.y) && Math.random() < dt * 14) addP({ t: 'bub', x: W.x + W.nm.x * (Math.random() - .5) * 30, y: W.y + W.nm.y * (Math.random() - .5) * 30, vx: (Math.random() - .5) * 10, vy: -10 - Math.random() * 10, life: .9, ml: .9 });
+  if (inView(W.x, W.y) && Math.random() < dt * 26) addP({ t: 'bub', x: W.x + (Math.random() - .5) * 56, y: W.y + (Math.random() - .5) * 34, vx: (Math.random() - .5) * 10, vy: -10 - Math.random() * 10, life: .9, ml: .9 });
   // the monster under the bed growls now and then while you are near it
   if (S.under && (ev.toyGrowl -= dt) <= 0) { ev.toyGrowl = 5 + Math.random() * 4; const v = vol(S.monster[0], S.monster[1], .8); if (v > .1) SND.growl(v); }
   // tyre marks and plasticine splashes fade away slowly (they do not stain the room for good, 1S14-4)
@@ -176,7 +169,6 @@ function updateWind(T, dt) {
     if (nx < x0 || nx > x1) w.a = Math.PI - w.a;
     if (ny < y0 || ny > y1) w.a = -w.a;
     if (!hit) for (const o of nearObstacles(T.grid, nx, ny)) {
-      if (o.down || o.up) continue;
       const dx = nx - o.x, dy = ny - o.y, d = Math.hypot(dx, dy);
       if (d < o.r + WIND.r && d > 0) { const n = Math.atan2(dy, dx); w.a = 2 * n - w.a + Math.PI + (hash(w.n++, 1, 151) - .5) * .6; hit = true; break; }
     }
@@ -191,7 +183,7 @@ function updateWind(T, dt) {
   }
 }
 
-// ----- marbles out of the marble run, across the way into the town (more from lap 2 of the leader) -----
+// ----- marbles out of the glass jar, across the way into the town (more from lap 2 of the leader) -----
 function updateMarbles(T, dt) {
   const ev = T.ev, M = T.toys.marble, lead = G.cars.reduce((m, c) => Math.max(m, c.lap || 1), 1);
   if (ev.t >= ev.toyMarbleNext - MARBLE.warn && ev.toyMarbleWarn <= 0) { ev.toyMarbleWarn = MARBLE.warn; const v = vol(M.out[0], M.out[1]); if (v > .05) SND.marbles(v); }
@@ -210,7 +202,6 @@ function updateMarbles(T, dt) {
     let ok = nx > 26 && ny > 26 && nx < T.W - 26 && ny < T.H - 26;
     if (!ok) { if (nx <= 26 || nx >= T.W - 26) m.vx = -m.vx * .6; else m.vy = -m.vy * .6; }
     else for (const o of nearObstacles(T.grid, nx, ny)) {
-      if (o.up) continue;
       const dx = nx - o.x, dy = ny - o.y, d = Math.hypot(dx, dy);
       if (d < o.r + MARBLE.r && d > 0) { const ux = dx / d, uy = dy / d, vn = m.vx * ux + m.vy * uy; if (vn < 0) { m.vx -= 1.7 * vn * ux; m.vy -= 1.7 * vn * uy; } ok = false; break; }
     }
@@ -235,37 +226,60 @@ function updateDomino(T, dt) {
 // how many dominoes lie on the way already (they fall one after another)
 const fallen = D => D.st === 'fall' ? Math.min(G.T.toys.domino.n, Math.floor(D.t / DOMINO.dt) + 1) : 0;
 
-// ----- the robot vacuum: out of its dock in lap 2; straight lines, it turns at whatever is in its way; when it has caught nobody for a while it
-// hunts the nearest car on the floor. It pulls the cars near it, eats marbles, fallen dominoes, the plasticine and the tyre marks -----
+// ----- the robot vacuum: out of its dock in lap 2, then along the way on the floor, to and fro; a car near in front of it is hunted: red light, a beep,
+// and it moves over to that side. It pulls the cars near it, eats marbles, fallen dominoes, the plasticine and the tyre marks -----
 function updateRobot(T, dt) {
-  const R = T.ev.toyRobot, S = T.toys, [x0, y0, x1, y1] = S.robot.box;
+  const R = T.ev.toyRobot, S = T.toys, N = T.N, P = G.player;
   if (!R.out) {
-    if (!G.player || G.player.lap < 2) return;
-    R.out = true; R.blink = 1.6; SND.beep();
+    if (!P || P.lap < 2) return;
+    R.out = true; R.blink = ROBOT.wait; SND.beep();
   }
-  R.blink = Math.max(0, R.blink - dt); R.chew = Math.max(0, R.chew - dt); R.idle += dt;
-  const ok = c => c.lvl === 2 && c.fall <= 0 && c.z <= 0 && !inBed(S, c.x, c.y) && c.x > x0 && c.x < x1 && c.y > y0 && c.y < y1;
-  // hunting: the nearest car on the floor (the computer cars too), after a while without a catch
-  if (R.idle > ROBOT.bored) {
-    if (!R.prey || !ok(R.prey) || Math.hypot(R.prey.x - R.x, R.prey.y - R.y) > 420) {
-      let best = null, bd = 420; for (const c of G.cars) { if (!ok(c)) continue; const d = Math.hypot(c.x - R.x, c.y - R.y); if (d < bd) { bd = d; best = c; } }
-      R.prey = best;
-    }
-  } else R.prey = null;
+  R.blink = Math.max(0, R.blink - dt); R.chew = Math.max(0, R.chew - dt); R.calm = Math.max(0, R.calm - dt); // (calm: after a catch it is full for a moment, no hunting, no suction)
+  if ((R.wait -= dt) > 0) return;
+  const ok = c => c.fall <= 0 && c.z <= 0 && c.ghost <= 0 && !(c.tySpared > T.ev.t) && !inBed(S, c.x, c.y); // (a car it has just had is left alone for a while)
+  const at = p => (R.iA + clamp(Math.round(p), 0, R.len - 1)) % N, here = at(R.p), to = i => (((i - here + N + N / 2) % N) - N / 2) * R.dir;
+  // the car it hunts: the nearest one in front of it
+  let prey = null, bd = ROBOT.see * 2;
+  if (R.calm <= 0) for (const c of G.cars) {
+    if (!ok(c)) continue;
+    const ahead = to(c.idx), d = Math.hypot(c.x - R.x, c.y - R.y);
+    if (ahead > -12 && ahead < ROBOT.see && d < bd) { bd = d; prey = c; }
+  }
+  if (prey && prey !== R.prey && prey === P) SND.beep();
+  R.prey = prey;
   if (R.chew <= 0) {
-    if (R.prey) { const want = Math.atan2(R.prey.y - R.y, R.prey.x - R.x), d = angDiff(want, R.a); R.a += clamp(d, -ROBOT.turn * dt, ROBOT.turn * dt); }
-    const v = R.prey ? ROBOT.hunt : ROBOT.v, nx = R.x + Math.cos(R.a) * v * dt, ny = R.y + Math.sin(R.a) * v * dt;
-    let hit = nx < x0 || nx > x1 || ny < y0 || ny > y1 || !!S.upM[jOf(T, nx, ny)];
-    if (!hit) for (const o of nearObstacles(T.grid, nx, ny)) { if (o.up) continue; if (Math.hypot(nx - o.x, ny - o.y) < o.r + ROBOT.r - 2) { hit = true; break; } }
-    if (hit) R.a += R.prey ? (hash(R.n++, 1, 153) < .5 ? -1 : 1) * 1.2 : Math.PI / 2 + hash(R.n++, 1, 153) * Math.PI;
-    else { R.x = nx; R.y = ny; }
+    const v = R.prey ? ROBOT.hunt : ROBOT.v;
+    if (R.dock) {
+      // out of the dock straight to the way
+      const q = T.path[here], d = Math.hypot(q.x - R.x, q.y - R.y);
+      if (d < 3) R.dock = false; else { R.a = Math.atan2(q.y - R.y, q.x - R.x); R.x += Math.cos(R.a) * Math.min(d, v * dt); R.y += Math.sin(R.a) * Math.min(d, v * dt); }
+    } else {
+      // it waits at a closed barrier; at the ends of its way it turns
+      if (!S.cross.some((cr, k) => T.ev.toyGate[k] > .2 && to(cr.i) > 8 && to(cr.i) < 26)) R.p += R.dir * v * dt / 2;
+      if (R.p <= 0) { R.p = 0; R.dir = 1; } else if (R.p >= R.len - 1) { R.p = R.len - 1; R.dir = -1; }
+      const i = at(R.p), p = T.path[i], n = T.nrm[i], line = Math.min(i, N - i) < 62, side = (x, y) => (x - p.x) * n.x + (y - p.y) * n.y;
+      // beside the middle: to the side of its prey, else to a patch of plasticine, else to and fro; at the start line far out on the pile (the line stays free)
+      let want = Math.sin(T.ev.t * .5) * ROBOT.weave;
+      if (line) want = (n.x < 0 ? 1 : -1) * ROBOT.swing;
+      else if (R.prey) want = clamp(side(R.prey.x, R.prey.y), -24, 24);
+      else S.knete.forEach(([kx, ky], k) => { if (T.ev.toyKnete[k] && Math.hypot(kx - p.x, ky - p.y) < 50) want = clamp(side(kx, ky), -22, 22); });
+      const sv = (line ? 46 : ROBOT.side) * dt; R.o += clamp(want - R.o, -sv, sv);
+      const nx = p.x + n.x * R.o, ny = p.y + n.y * R.o;
+      if (Math.hypot(nx - R.x, ny - R.y) > .05) R.a += clamp(angDiff(Math.atan2(ny - R.y, nx - R.x), R.a), -5 * dt, 5 * dt);
+      R.x = nx; R.y = ny;
+    }
   }
-  // the suction: the closer, the harder (heavy off-road cars hold on better)
-  for (const c of G.cars) {
-    if (!ok(c) || c.ghost > 0) continue;
-    const dx = R.x - c.x, dy = R.y - c.y, d = Math.hypot(dx, dy);
-    if (d < ROBOT.reach && d > 1) { const f = (ROBOT.pull * (1 - d / ROBOT.reach) + 25) / c.def.mud; c.vx += dx / d * f * dt; c.vy += dy / d * f * dt; }
+  // the suction: inside the ring a car is pulled over (the tyres do not hold it) and held back; heavy off-road cars hold on better
+  R.pull = null;
+  if (R.calm <= 0) for (const c of G.cars) {
+    if (!ok(c)) continue;
+    const dx = R.x - c.x, dy = R.y - c.y, d = Math.hypot(dx, dy); if (d >= ROBOT.reach || d < 1) continue;
+    const k = 1 - d / ROBOT.reach, s = Math.min(d, (ROBOT.base + ROBOT.pull * k) / c.def.mud * dt), f = Math.exp(-ROBOT.drag * k * dt);
+    c.x += dx / d * s; c.y += dy / d * s; c.vx *= f; c.vy *= f;
+    if (!c.ai) R.pull = c;
+    if (Math.random() < dt * 26 * k) addP({ t: 'dust', x: c.x + dx / d * 8, y: c.y + dy / d * 8, vx: dx / d * 90, vy: dy / d * 90, life: .4, ml: .4 });
   }
+  if (R.pull && (R.suckT -= dt) <= 0) { R.suckT = .45; SND.suck(clamp(1.2 - Math.hypot(R.x - R.pull.x, R.y - R.pull.y) / ROBOT.reach, .2, 1)); }
   R.humT -= dt;
   if (R.humT <= 0) { R.humT = 1.8; const v = vol(R.x, R.y); if (v > .05) SND.hum(v); }
   // it eats marbles, fallen dominoes, the plasticine (the way gets cleaner) and the tyre marks
@@ -276,14 +290,14 @@ function updateRobot(T, dt) {
   tctx.globalCompositeOperation = 'destination-out'; tctx.globalAlpha = .3; tctx.fillStyle = '#000'; tctx.fillRect(R.x - 14, R.y - 14, 28, 28); tctx.globalAlpha = 1; tctx.globalCompositeOperation = 'source-over';
 }
 
-// the robot sucks up a patch of plasticine: the baseplate under it again (picture and terrain; events.js puts it back after the race)
+// the robot sucks up a patch of plasticine: the baseplate or the parquet under it again (picture and terrain; events.js puts it back after the race)
 function eatKnete(T, k) {
   const S = T.toys, [kx, ky, kr] = S.knete[k], R = Math.ceil(kr * 1.5), x0 = Math.max(0, kx - R | 0), y0 = Math.max(0, ky - R | 0), w = R * 2 + 2, h = R * 2 + 2;
   snap(T, x0, y0, w, h);
   const b = bctx(T), img = b.getImageData(x0, y0, w, h), d = img.data;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const j = (y0 + y) * T.W + x0 + x, c = S.kneteUnder.get(j); if (!c || T.ter[j] !== 2) continue;
-    const q = (y * w + x) * 4; d[q] = c[0]; d[q + 1] = c[1]; d[q + 2] = c[2]; T.ter[j] = PLATE;
+    const q = (y * w + x) * 4; d[q] = c[0][0]; d[q + 1] = c[0][1]; d[q + 2] = c[0][2]; T.ter[j] = c[1];
   }
   b.putImageData(img, x0, y0);
   for (let q = 0; q < 10; q++) addP({ t: 'dust', x: kx + (Math.random() - .5) * kr * 2, y: ky + (Math.random() - .5) * kr * 2, vx: (Math.random() - .5) * 20, vy: (Math.random() - .5) * 20, life: .6, ml: .6 });
@@ -293,7 +307,7 @@ function eatKnete(T, k) {
 
 function toyCollisions() {
   const T = G.T, ev = T.ev, S = T.toys; if (!ev || !S) return;
-  const floor = c => c.lvl === 2 && c.fall <= 0 && c.z <= 0 && c.ghost <= 0;
+  const floor = c => c.fall <= 0 && c.z <= 0 && c.ghost <= 0;
   // the train throws a car round (softer than the real one)
   if (ev.toyOn) for (const p of trainPieces(S, ev.toyTrain)) for (const c of G.cars) {
     if (!floor(c) || c.stun > 0) continue;
@@ -321,79 +335,40 @@ function toyCollisions() {
     else if (vn < 0) { c.vx -= 1.4 * vn * nx; c.vy -= 1.4 * vn * ny; }
     w.a = Math.atan2(-ny, -nx);
   }
-  // marbles: the car spins for a moment, the marble flies off
+  // marbles: the car spins for a moment (not again for 6 s), the marble flies off; the second hit sends it under the furniture, so that one lying in a
+  // corner never holds a car for long
   for (const m of ev.toyMarbles) for (const c of G.cars) {
     if (!floor(c)) continue;
     const dx = c.x - m.x, dy = c.y - m.y, d = Math.hypot(dx, dy), mn = MARBLE.r + 9; if (d >= mn || d === 0) continue;
     const sp = Math.hypot(c.vx, c.vy);
     m.vx = -dx / d * (sp * 1.2 + 40); m.vy = -dy / d * (sp * 1.2 + 40); m.rest = 0;
-    if (sp > 30 && !c.stun) { c.stun = .5; c.spin = (hash(m.col, ev.toyMarbleN, 154) < .5 ? -1 : 1) * 10; c.vx *= .6; c.vy *= .6; }
+    if ((m.hits = (m.hits || 0) + 1) >= 2) m.eaten = true;
+    if (sp > 30 && !c.stun && !(c.tyMarble > ev.t)) { c.tyMarble = ev.t + 6; c.stun = .5; c.spin = (hash(m.col, ev.toyMarbleN, 154) < .5 ? -1 : 1) * 10; c.vx *= .6; c.vy *= .6; }
     SND.marbleHit(c.ai ? vol(c.x, c.y, .5) : 1);
   }
   // the domino tower falls when a car touches it (it wobbles when one comes close)
   const D = ev.toyDomino, Q = S.domino;
   if (D && D.st === 'up') for (const c of G.cars) {
-    if (c.lvl !== 2 || c.fall > 0 || c.z > 0) continue;
+    if (c.fall > 0 || c.z > 0) continue;
     const d = Math.hypot(c.x - Q.x, c.y - Q.y);
     if (d < 60) D.wob = .3;
     if (d < 17 && Math.hypot(c.vx, c.vy) > 15) { D.st = 'fall'; D.t = 0; D.k = -1; D.gone = []; break; }
   }
   // the robot swallows a car that comes too close
   const R = ev.toyRobot;
-  if (R && R.out) for (const c of G.cars) {
-    if (!floor(c) || inBed(S, c.x, c.y)) continue;
+  if (R && R.out && R.calm <= 0) for (const c of G.cars) {
+    if (c.tySpared > ev.t || !floor(c) || inBed(S, c.x, c.y)) continue;
     if (Math.hypot(c.x - R.x, c.y - R.y) > ROBOT.eat) continue;
     c.fall = 1.2; c.fallT0 = 1.2; c.fallKind = 'suck'; c.fx0 = c.x; c.fy0 = c.y; c.vx = c.vy = 0; c.boost = 0; c.stun = 0; c.spit = R;
-    R.chew = 1.2; R.eaten++; R.idle = 0; R.prey = null;
+    R.chew = 1.2; R.calm = ROBOT.calm; R.eaten++; R.prey = null;
     SND.slurp(c.ai ? vol(c.x, c.y, .6) : 1); SND.chew(c.ai ? vol(c.x, c.y, .4) : .8);
   }
 }
 
-// ======================================================= the ground under a car (from update.js): the level, falls, the surfaces
-
-// the height of a car for the drawing (0 floor, 1 bed, 1.25 desk; on the ramp and the stairs in between)
-function heightAt(S, c, k, j) {
-  if (c.lvl === 1) return k === KD.RAMP ? S.hM[j] / 100 : 1 + (S.bedT[bedQ(S, c.x, c.y)] === 1 ? .1 : 0);
-  if (c.lvl === 3) return k === KD.STAIRS ? S.hM[j] / 100 : 1.25;
-  return k === KD.RAMP ? S.hM[j] / 100 : k === KD.STAIRS ? S.hM[j] / 100 : 0;
-}
-const bedQ = (S, x, y) => (clamp(y | 0, S.bed[1], S.bed[3] - 1) - S.bed[1]) * (S.bed[2] - S.bed[0]) + clamp(x | 0, S.bed[0], S.bed[2] - 1) - S.bed[0];
+// ======================================================= the ground under a car (from update.js)
 
 function toyGround(c, j, sp, dt) {
   const T = G.T, S = T.toys, ev = T.ev;
-  // the marble run: in at the top (from the desk), two fast turns in the spiral, out at the bottom with a push
-  if (!c.tube && c.lvl === 3 && c.idx >= S.t0 && c.idx < S.t0 + 14) { c.tube = { f: 0 }; c.lvl = 4; SND.tube(c.ai ? vol(c.x, c.y, .5) : 1); }
-  if (c.tube) {
-    const len = S.t1 - S.t0;
-    c.tube.f += TUBE.v * dt / (len * 2);
-    const q = Math.min(S.t1, S.t0 + Math.floor(c.tube.f * len)), tg = T.tan[q];
-    c.x = T.path[q].x; c.y = T.path[q].y; c.vx = tg.x * TUBE.v; c.vy = tg.y * TUBE.v; c.ang = Math.atan2(tg.y, tg.x); c.stun = 0; c.h = 1.25 * (1 - c.tube.f);
-    if (c.tube.f >= 1) {
-      const o = (S.t1 + 10) % T.N, to = T.tan[o];
-      c.tube = null; c.x = T.path[o].x; c.y = T.path[o].y; c.idx = o; c.vx = to.x * TUBE.out; c.vy = to.y * TUBE.out; c.ang = Math.atan2(to.y, to.x); c.boost = .45; c.lvl = 2; c.h = 0;
-      if (!c.ai || near(c.x, c.y) < 260) SND.klack(c.ai ? .4 : 1);
-    }
-    return;
-  }
-  // the level: up the ramp onto the bed, up the stairs onto the desk, down again; off the edge up there is a fall
-  const k = S.kind[j];
-  if (c.lvl === 1) {
-    if (k === KD.RAMP) { if (S.hM[j] < 45) c.lvl = 2; }
-    else if (k === KD.DESK) c.lvl = 3; // (the pillow threw it onto the desk)
-    else if (k !== KD.BED) { dropCar(c, true); return; }
-  } else if (c.lvl === 3) {
-    if (k === KD.STAIRS) { if (S.hM[j] < 60) c.lvl = 2; }
-    else if (k !== KD.DESK && k !== KD.RULER && k !== KD.TOWER) { dropCar(c, false); return; }
-  } else if (k === KD.RAMP && S.hM[j] >= 55) c.lvl = 1;
-  else if (k === KD.DESK || (k === KD.STAIRS && S.hM[j] > 118)) c.lvl = 3;
-  c.h = heightAt(S, c, k, j);
-  // up on the bed the car drives on the bed, not on the floor under it
-  if (c.lvl === 1 && k === KD.BED) c.surf = S.bedT[bedQ(S, c.x, c.y)];
-  // watercolour: no brake, but it colours the car like plasticine
-  if (c.surf === PAINT) {
-    c.cem = false; c.dirt = Math.min(1, c.dirt + .45 * dt * (sp > 8 ? 1 : .3)); c.mudTrail = 1;
-    if (sp > 30 && Math.random() < dt * 20) addP({ t: 'd', x: c.x, y: c.y, z: 2, vx: (Math.random() - .5) * 40, vy: (Math.random() - .5) * 40, vz: 40, col: T.th.mudP[(Math.random() * 4) | 0], s: 1, life: .6, ml: .6 });
-  }
   // the dust under the bed: slow like mud, it makes the car grey; a soft wipe
   if (c.surf === DUST) {
     c.cem = !!c.Fc; c.dirt = Math.min(1, c.dirt + .4 * dt * (sp > 8 ? 1 : .3));
@@ -402,8 +377,6 @@ function toyGround(c, j, sp, dt) {
   }
   // the baseplate of the town shakes a little
   if (c.surf === PLATE && sp > 30) c.bump = ((G.time * 12 + c.seed) | 0) % 3 === 0 ? 1 : 0;
-  // the stairs: a clack on every step
-  if (k === KD.STAIRS) { const st = (c.y - S.stairs[1]) / 17 | 0; if (st !== c.tyStep) { c.tyStep = st; if (!c.ai || near(c.x, c.y) < 200) SND.step(c.ai ? .4 : 1); } }
   // fallen dominoes across the way: bumpy and slow
   const D = ev.toyDomino, Q = S.domino;
   if (D && D.st === 'fall') {
@@ -418,43 +391,22 @@ function toyGround(c, j, sp, dt) {
   if (!c.washing) c.brushIn = false;
 }
 
-// over the edge: from the bed (or the ramp, the pillow) down to the floor, it lands under the bed and drives on there; from the desk it is set
-// back on the desk (behind the place where it fell)
-function dropCar(c, under) {
-  fallCar(c, 'abyss'); c.tyUnder = under; c.tyWay = null;
-  SND.whistle(c.ai ? vol(c.x, c.y, .5) : 1);
-}
-
-// back after a fall: under the bed (the nearest place of the way under it), on the desk; a car the robot swallowed is spat out behind it, grey
+// back after the robot swallowed a car (nothing else falls here): spat out behind it, grey
 function toyRespawn(c) {
-  const T = G.T, S = T.toys, R = c.spit;
-  if (R) {
-    c.spit = null;
-    const bx = R.x - Math.cos(R.a) * 30, by = R.y - Math.sin(R.a) * 30;
-    c.x = clamp(bx, 30, T.W - 30); c.y = clamp(by, 30, T.H - 30); c.ang = R.a + Math.PI; c.vx = -Math.cos(R.a) * 110; c.vy = -Math.sin(R.a) * 110;
-    c.cem = !!c.Fc; c.dirt = 1; c.lvl = 2; c.h = 0;
-    for (let k = 0; k < 14; k++) addP({ t: 'smoke', x: c.x + (Math.random() - .5) * 14, y: c.y + (Math.random() - .5) * 10, vx: (Math.random() - .5) * 30, vy: (Math.random() - .5) * 30, life: .9, ml: .9 });
-    SND.spit(c.ai ? vol(c.x, c.y, .6) : 1);
-    return;
-  }
-  if (c.tyUnder) {
-    c.tyUnder = false;
-    const W = S.ways[0], P = W.P; let best = 0, bd = 1e12;
-    for (let q = 0; q < P.length; q++) { const kd = S.kind[jOf(T, P[q].x, P[q].y)]; if (kd === KD.STAIRS || kd === KD.DESK) continue; const dd = (P[q].x - c.fx0) ** 2 + (P[q].y - c.fy0) ** 2; if (dd < bd) { bd = dd; best = q; } }
-    const a = P[best], b = P[Math.min(P.length - 1, best + 3)];
-    c.x = a.x; c.y = a.y; c.ang = Math.atan2(b.y - a.y, b.x - a.x); c.vx = c.vy = 0; c.idx = a.i; c.safe = a.i; c.lvl = 2; c.h = 0;
-    if (c.ai) c.tyWay = { P, k: best };
-  } else {
-    const k = S.kind[jOf(T, c.x, c.y)];
-    c.lvl = k === KD.DESK || k === KD.RULER || k === KD.TOWER ? 3 : k === KD.BED ? 1 : 2; c.h = c.lvl === 3 ? 1.25 : c.lvl === 1 ? 1 : 0;
-  }
-  for (let k = 0; k < 8; k++) addP({ t: 'dust', x: c.x + (Math.random() - .5) * 20, y: c.y + (Math.random() - .5) * 14, vx: (Math.random() - .5) * 20, vy: (Math.random() - .5) * 20, life: .5, ml: .5 });
+  const T = G.T, R = c.spit; if (!R) return;
+  c.spit = null; c.tySpared = T.ev.t + ROBOT.spared;
+  // always on the road behind it (never between the toys beside it), looking the way the race goes
+  const i = (R.iA + clamp(Math.round(R.p) - R.dir * 17, 0, R.len - 1)) % T.N, p = T.path[i], n = T.nrm[i], t = T.tan[i], o = clamp(R.o, -14, 14);
+  c.x = p.x + n.x * o; c.y = p.y + n.y * o; c.ang = Math.atan2(t.y, t.x); c.vx = t.x * -R.dir * 60; c.vy = t.y * -R.dir * 60; c.idx = i;
+  c.cem = !!c.Fc; c.dirt = 1;
+  for (let k = 0; k < 14; k++) addP({ t: 'smoke', x: c.x + (Math.random() - .5) * 14, y: c.y + (Math.random() - .5) * 10, vx: (Math.random() - .5) * 30, vy: (Math.random() - .5) * 30, life: .9, ml: .9 });
+  SND.spit(c.ai ? vol(c.x, c.y, .6) : 1);
 }
 
-// on a side way (under the bed, the wash bay, round the paint box) a car counts as the place on the centre line its point stands for
+// on a side way (the wash bay, the trail through the dust, the lane of plasticine) a car counts as the place on the centre line its point stands for
 function toyProgress(c, best) {
   const T = G.T, S = T.toys, w = S.wayM[jOf(T, c.x, c.y)];
-  if (!w || c.lvl === 1) return best;
+  if (!w) return best;
   const P = S.ways[w - 1].P; let b = 0, bd = 1e12;
   for (let q = 0; q < P.length; q += 2) { const dd = (P[q].x - c.x) ** 2 + (P[q].y - c.y) ** 2; if (dd < bd) { bd = dd; b = q; } }
   return P[b].i;
@@ -462,23 +414,18 @@ function toyProgress(c, best) {
 
 // ======================================================= the computer cars
 
-// a side way: decided shortly before it leaves the road, followed to its end. Under the bed: on EASY most, on HARD few, and every car too slow
-// for the pillow; round the paint box: the cars that mind dirt; the wash bay: only when dirty
+// a side way: decided shortly before it leaves the road, followed to its end. The dust and the plasticine: the off-road cars that hardly mind dirt; the wash
+// bay: only when dirty
 function toyTarget(c) {
   const T = G.T, S = T.toys, N = T.N;
   if (c.finished || (G.state !== 'race' && G.state !== 'finish')) { c.tyWay = null; return null; }
   if (!c.tyWay) {
     const diff = G.raceDiff || 0, coin = (c.seed * 4.7 + c.lap * .31) % 1, ahead = i => (i - c.idx + N) % N;
     const pick = (W, yes) => { if (!c.tyWay && ahead(W.i0) >= 2 && ahead(W.i0) < 20 && yes) c.tyWay = { P: W.P, k: 0 }; };
-    pick(S.ways[0], coin < AI.under[diff] || MAXS * c.def.speed < 112);
-    pick(S.ways[2], c.def.mud < 1.15 && (c.seed * 2.3) % 1 < AI.paint[diff]);
-    pick(S.ways[1], c.dirt > AI.dirty[diff]);
-    // a car on the floor that ended up beside the ramp or under the bed (pushed off the books, back from a fall) drives on under the bed
-    if (!c.tyWay && c.lvl === 2 && c.off > 40) {
-      const P = S.ways[0].P; let b = -1, bd = 90 * 90;
-      for (let q = 0; q < P.length; q += 2) { const dd = (P[q].x - c.x) ** 2 + (P[q].y - c.y) ** 2; if (dd < bd && S.kind[jOf(T, P[q].x, P[q].y)] !== KD.DESK) { bd = dd; b = q; } }
-      if (b >= 0) c.tyWay = { P, k: b };
-    }
+    const off = c.def.mud >= 1.15;
+    pick(S.ways[0], c.dirt > AI.dirty[diff]);
+    pick(S.ways[1], coin < (off ? AI.dust : AI.slip)[diff]);
+    pick(S.ways[2], (coin * 3.7) % 1 < (off ? AI.knete : AI.slip)[diff]);
     if (!c.tyWay) return null;
   }
   const W = c.tyWay, P = W.P; let k = W.k, bd = 1e9;
@@ -489,66 +436,26 @@ function toyTarget(c) {
   return [t.x, t.y];
 }
 
-// the middle of the ruler and the pillows, past the eraser, wider through the town, careful up on the furniture, waiting at the barriers
+// wider through the town, waiting at the barriers
 function toyLane(c, i, lane) {
-  const T = G.T, S = T.toys, ev = T.ev, N = T.N, sp = Math.hypot(c.vx, c.vy);
-  if (inRng(c.idx, S.rulerI[0] - 20, S.rulerI[1] + 4, N) || inRng(c.idx, S.lipI - 150, S.lipI, N)) return 0;
-  if (inRng(c.idx, S.eraserI - 30, S.eraserI + 12, N)) return -16; // (the eraser lies on the right of the way: keep left)
-  const p = T.path[i];
+  const T = G.T, S = T.toys, ev = T.ev, N = T.N, sp = Math.hypot(c.vx, c.vy), p = T.path[i];
   if (S.kind[jOf(T, p.x, p.y)] === KD.CITY) lane *= 2;
-  if (c.lvl === 1 || c.lvl === 3) {
-    lane = clamp(lane, -10, 10);
-    // and they brake before the sharp bends there, so they do not fly off the edge
-    const ta = T.tan[c.idx], tb = T.tan[(c.idx + 40) % N], bend = Math.abs(Math.atan2(ta.x * tb.y - ta.y * tb.x, ta.x * tb.x + ta.y * tb.y));
-    if (bend > .7 && sp > 90 + 40 * (1.6 - bend)) c.brake = true;
-  }
   // a closed barrier ahead: wait for the train
   if (ev) S.cross.forEach((cr, k) => { const a = (cr.i - c.idx + N) % N; if (ev.toyGate[k] > .4 && a > 6 && a < 40 && sp > 20) c.brake = true; });
   return lane;
 }
 
-// gas: full over the pillow (on EASY not always: then the car falls short now and then), slow in the wash bay, a little careful under the bed
-function toyThrottle(c, thr) {
-  const T = G.T, S = T.toys, N = T.N, diff = G.raceDiff || 0;
-  if (c.lvl === 1 && inRng(c.idx, S.lipI - 150, S.lipI + 2, N)) return hash(c.seed * 97 | 0, c.lap, 166) < AI.jump[diff] ? 1 : .62;
-  if (c.tyWay && c.tyWay.P === S.ways[1].P) return Math.min(thr, .6);
-  if (c.lvl === 2 && inBed(S, c.x, c.y)) return Math.min(thr, .9);
-  return thr;
-}
+// gas: slow in the wash bay
+const toyThrottle = (c, thr) => c.tyWay && c.tyWay.P === G.T.toys.ways[0].P ? Math.min(thr, .6) : thr;
 
 // ======================================================= drawing
 
-// the bed over the cars under it (not when you are under it yourself)
-function toyDeck() { const S = G.T.toys; return S.under ? null : { c: S.bedImg, x: S.bedAt[0], y: S.bedAt[1] }; }
-
-// cars up on the bed or the desk are bigger, their shadow lies further away; inside the marble run they are drawn later (over it); a car the
-// robot swallows shrinks into it; under the bed you do not see the cars up on it. True when the car is drawn here.
+// a car the robot swallows shrinks into it. True when the car is drawn here
 function drawToyCar(c, F, rot, lv) {
-  const S = G.T.toys;
-  if (c.tube) return true;
-  if (c.fall > 0 && c.fallKind === 'suck') {
-    const t = Math.min(1, (c.fallT0 - c.fall) / .4), R = c.spit; if (t >= 1 || !R) return true;
-    const x = c.fx0 + (R.x - c.fx0) * t, y = c.fy0 + (R.y - c.fy0) * t, s = Math.max(4, Math.round(SS * (1 - t * .8)));
-    ctx.drawImage(F.frames[lv][rotIndex(c.ang + t * 6)], Math.round(x - s / 2), Math.round(y - s / 2), s, s);
-    return true;
-  }
-  if (S.under && c.lvl === 1 && c.fall <= 0 && inBed(S, c.x, c.y)) return true;
-  if (c.fall > 0 && c.fallKind === 'abyss') {
-    // falling off the furniture: it tips over the edge and drops (smaller, its shadow catches up with it)
-    const t = (c.fallT0 - c.fall) / .5; if (t >= 1) return true;
-    const s = Math.round(SS * (1 + .16 * (c.h || 0)) * (1 - t * .35)), drop = t * t * 26;
-    ctx.globalAlpha = .3 * t; ctx.drawImage(F.shadow[rot], Math.round(c.fx0 - s / 2 + 3), Math.round(c.fy0 - s / 2 + 4 + 18), s, s); ctx.globalAlpha = 1;
-    ctx.drawImage(F.frames[lv][rotIndex(c.ang + t * 2.5)], Math.round(c.fx0 - s / 2), Math.round(c.fy0 - s / 2 + drop), s, s);
-    return true;
-  }
-  const h = c.h || 0;
-  if (h < .05 || c.fall > 0 || c.flatT > 0 || c.sink > 0 || c.snowT > 0) return false;
-  if (c.ghost > 0 && ((G.time * 12) | 0) % 2) return true;
-  const z = c.z > 0 ? c.z : 0, s = 1 + .16 * h + z / 90, S2 = Math.round(SS * s), lift = Math.round(z * .6);
-  ctx.globalAlpha = .34 * Math.max(.3, 1 - z / 80);
-  ctx.drawImage(F.shadow[rot], Math.round(c.x - S2 / 2 + 3 + 8 * h + z * .3), Math.round(c.y - S2 / 2 + 4 + 11 * h + z * .4), S2, S2);
-  ctx.globalAlpha = 1;
-  ctx.drawImage(F.frames[lv][rot], Math.round(c.x - S2 / 2), Math.round(c.y - S2 / 2) - lift - (c.bump || 0), S2, S2);
+  if (!(c.fall > 0 && c.fallKind === 'suck')) return false;
+  const t = Math.min(1, (c.fallT0 - c.fall) / .4), R = c.spit; if (t >= 1 || !R) return true;
+  const x = c.fx0 + (R.x - c.fx0) * t, y = c.fy0 + (R.y - c.fy0) * t, s = Math.max(4, Math.round(SS * (1 - t * .8)));
+  ctx.drawImage(F.frames[lv][rotIndex(c.ang + t * 6)], Math.round(x - s / 2), Math.round(y - s / 2), s, s);
   return true;
 }
 
@@ -618,12 +525,22 @@ function drawToyGround() {
   const R = ev.toyRobot;
   if (R && inView(R.x, R.y, 60)) {
     const sh = R.chew > 0 ? Math.round(Math.sin(G.time * 60) * 1.5) : 0, x = Math.round(R.x) + sh, y = Math.round(R.y), fx = Math.cos(R.a), fy = Math.sin(R.a);
-    if (R.out) { ctx.globalAlpha = .16 + (R.prey ? .08 : 0); disc(x, y, ROBOT.reach * .5 + Math.round(Math.sin(G.time * 8) * 3), R.prey ? '#ff9a9a' : '#8fd8ff'); ctx.globalAlpha = 1; }
+    // the ring it sucks in: a disc of air with streaks that run inwards (blue, red while it hunts a car)
+    if (R.out && R.wait <= 0 && R.calm <= 0) {
+      const col = R.prey ? '#ff5a4a' : '#8fd8ff';
+      ctx.globalAlpha = R.prey ? .16 : .12; disc(x, y, ROBOT.reach * .62, col); ctx.globalAlpha = R.prey ? .8 : .55;
+      for (let q = 0; q < 18; q++) {
+        const u = (G.time * (R.prey ? 1.5 : 1) + hash(q, 1, 157)) % 1, a = q * TAU / 18 + u * .9, d = ROBOT.reach * (.95 - .72 * u);
+        for (let k = 0; k < 4; k++) R1(Math.round(x + Math.cos(a - k * .05) * (d + k * 3)), Math.round(y + Math.sin(a - k * .05) * (d + k * 3)), k < 2 ? 2 : 1, k < 2 ? 2 : 1, col);
+      }
+      ctx.globalAlpha = 1;
+    }
     ctx.globalAlpha = .3; disc(x + 4, y + 5, ROBOT.r, '#000'); ctx.globalAlpha = 1;
     disc(x, y, ROBOT.r, '#1b120c'); disc(x, y, ROBOT.r - 1, '#5a5e68'); disc(x, y, ROBOT.r - 4, '#7a7e88'); disc(x - 3, y - 3, 4, '#9aa0aa');
     for (let a = -1; a <= 1; a += .1) R1(Math.round(x + Math.cos(R.a + a) * (ROBOT.r - 2)), Math.round(y + Math.sin(R.a + a) * (ROBOT.r - 2)), 2, 2, '#2a2a32');
     const bl = ((G.time * (R.blink > 0 ? 10 : 3)) | 0) % 2;
     R1(Math.round(x + fx * 8 - fy * 4), Math.round(y + fy * 8 + fx * 4), 2, 2, bl ? '#4ab8ff' : '#1a4a7a'); R1(Math.round(x + fx * 8 + fy * 4), Math.round(y + fy * 8 - fx * 4), 2, 2, bl ? '#1a4a7a' : '#4ab8ff');
+    if (R.prey) { disc(x, y, 5, '#1b120c'); disc(x, y, 4, bl ? '#ff4a3a' : '#a02018'); if (bl) { ctx.globalAlpha = .3; disc(x, y, 11, '#ff4a3a'); ctx.globalAlpha = 1; } }
     if (R.blink > 0 && bl) { ctx.globalAlpha = .35; disc(x, y, ROBOT.r + 6, '#4ab8ff'); ctx.globalAlpha = 1; }
     const bx = x + fx * 12 + fy * 11, by = y + fy * 12 - fx * 11;
     for (let q = 0; q < 3; q++) { const a = G.time * 20 + q * TAU / 3; R1(Math.round(bx + Math.cos(a) * 4), Math.round(by + Math.sin(a) * 4), 1, 1, '#d8d8e0'); }
@@ -634,47 +551,57 @@ function drawToyGround() {
   if (inView(qx, qy)) R1(qx + 8, qy - 2, 3, 4, R && R.out ? '#5a1a1a' : ((G.time * 2) | 0) % 2 ? '#5fe36a' : '#2a6a2a');
 }
 
-// under the bed: dark (light falls in only at the open sides), the slats of the bed above you, the frame round it; the eyes of the monster glow
-function drawUnder(cx, cy) {
+// the bed: closed it lies over the cars; near its gates it fades away (S.open): dark under it (light falls in at the gates and along the open side), the
+// slats above you only as faint shadows (they must not hide the way and the boxes), the frame round it; the eyes of the monster glow
+function drawBed(cx, cy) {
+  const S = G.T.toys, [x0, y0, x1, y1] = S.bed, k = S.open;
+  if (x1 + 30 < cx || x0 - 20 > cx + VW || y1 + 20 < cy || y0 > cy + VH) return;
+  if (k > 0) drawUnder(cx, cy, k);
+  if (k < 1) { ctx.globalAlpha = 1 - k; ctx.drawImage(S.bedImg, S.bedAt[0], S.bedAt[1]); ctx.globalAlpha = 1; }
+}
+function drawUnder(cx, cy, k) {
   const S = G.T.toys, [x0, y0, x1, y1] = S.bed, R = { x: x0, y: y0, W: x1 - x0, H: y1 - y0 + 8 };
-  darkRect(cx, cy, R, .74, [], S.underLights.map(([x, y]) => ({ x, y })));
-  ctx.globalAlpha = .55;
+  darkRect(cx, cy, R, .56 * k, [], S.underLights.map(([x, y]) => ({ x, y })));
+  ctx.globalAlpha = .16 * k;
   for (const sx of S.slats) if (sx > cx - 20 && sx < cx + VW + 20) R1(sx - 7, y0 + 6, 14, y1 - y0 - 12, '#1e140c');
-  R1(x0, y0, x1 - x0, 7, '#1e140c'); R1(x0, y1 - 7, x1 - x0, 7, '#1e140c'); R1(x0, y0, 7, y1 - y0, '#1e140c');
-  ctx.globalAlpha = .25; R1(x0 + 7, y0 + Math.round((y1 - y0) / 2) - 3, x1 - x0 - 14, 6, '#1e140c'); ctx.globalAlpha = 1;
+  // the frame, open at the two gates
+  const [[, gy], [gx]] = S.gates, w = HALF + 3; ctx.globalAlpha = .8 * k;
+  R1(x0, y0, x1 - x0, 7, '#1e140c'); R1(x1 - 7, y0, 7, y1 - y0, '#1e140c'); R1(x0, y0, 7, gy - w - y0, '#1e140c'); R1(x0, gy + w, 7, y1 - gy - w, '#1e140c');
+  R1(x0, y1 - 7, gx - w - x0, 7, '#1e140c'); R1(gx + w, y1 - 7, x1 - gx - w, 7, '#1e140c');
+  ctx.globalAlpha = k;
+  for (const s of [-1, 1]) for (let q = 0; q < 3; q++) { R1(x0, gy + s * (w + 3) - 3 + q * 2, 9, 2, q % 2 ? '#1b1408' : '#ffd23f'); R1(gx + s * (w + 3) - 3 + q * 2, y1 - 9, 2, 9, q % 2 ? '#1b1408' : '#ffd23f'); }
+  if (k < .6) { ctx.globalAlpha = 1; return; }
   const [mx, my] = S.monster, bl = ((G.time * .7) % 4) > 3.85;
   if (!bl) for (const s of [-1, 1]) { ctx.globalAlpha = .4; disc(mx + s * 8, my - 4, 5, '#c8ff5a'); ctx.globalAlpha = 1; disc(mx + s * 8, my - 4, 3, '#e8ff9a'); R1(mx + s * 8, my - 5, 1, 2, '#1b120c'); }
 }
 
-// above the cars: the cars in the marble run, a marble coming down the spiral, the brushes of the car wash, the keys while the countdown runs,
-// the dark under the bed, the warning triangle when the robot hunts you
+// above the cars: the bed, the marbles rattling in the jar before one comes out, the brushes of the car wash, the keys while the countdown runs, the
+// warning triangle when the robot hunts you
 function drawToyAbove(cx, cy) {
   const T = G.T, S = T.toys, ev = T.ev; if (!ev) return;
-  if (S.under) drawUnder(cx, cy);
-  const [tx, ty, tr] = S.tower;
-  // cars in the spiral: round and round and down, smaller and smaller
-  for (const c of G.cars) {
-    if (!c.tube) continue;
-    const f = c.tube.f, a = Math.PI * .05 - f * TAU * 2, rr = (tr - 10) * (1 - f * .7), x = tx + Math.cos(a) * rr, y = ty + Math.sin(a) * rr, s = Math.max(.45, 1.2 - f * .7), S2 = Math.round(SS * s);
-    const F = c.cem && c.Fc ? c.Fc : c.F, lv = Math.min(5, Math.round(c.dirt * 5));
-    ctx.drawImage(F.frames[lv][rotIndex(a - Math.PI / 2)], Math.round(x - S2 / 2), Math.round(y - S2 / 2), S2, S2);
+  drawBed(cx, cy);
+  const [mx, my] = S.marble.out;
+  if (ev.toyMarbleWarn > 0 && inView(mx, my, 60)) {
+    const f = 1 - ev.toyMarbleWarn / MARBLE.warn, sh = Math.round(Math.sin(G.time * 50) * 1.5);
+    disc(Math.round(mx + 34 - 34 * f), my + sh, 5, '#1b120c'); disc(Math.round(mx + 34 - 34 * f), my + sh, 4, '#cfe8ff');
+    warnAt(mx, my, cx, cy);
   }
-  // a marble on its way down the spiral (it comes out soon)
-  if (ev.toyMarbleWarn > 0 && inView(tx, ty, 60)) {
-    const f = 1 - ev.toyMarbleWarn / MARBLE.warn, a = -f * TAU * 2.4, rr = (tr - 8) * (1 - f * .8);
-    disc(Math.round(tx + Math.cos(a) * rr), Math.round(ty + Math.sin(a) * rr), 4, '#1b120c'); disc(Math.round(tx + Math.cos(a) * rr), Math.round(ty + Math.sin(a) * rr), 3, '#cfe8ff');
-  }
-  // the car wash: two brush rolls at the sides of the bay and a turning band over it
+  // the car wash: long rolls of brushes at both sides, one across the way, jets of water; arrows run into the bay while you are dirty
   const W = S.wash;
-  if (inView(W.x, W.y, 60)) {
-    for (const s of [-1, 1]) {
-      const bx = W.x + W.nm.x * s * 14, by = W.y + W.nm.y * s * 14;
-      disc(Math.round(bx), Math.round(by), 8, '#1b4a9a'); disc(Math.round(bx), Math.round(by), 7, '#3c78e0');
-      for (let q = 0; q < 6; q++) { const a = G.time * 9 * s + q * TAU / 6; R1(Math.round(bx + Math.cos(a) * 5), Math.round(by + Math.sin(a) * 5), 2, 2, '#9ac8ff'); }
-      disc(Math.round(bx), Math.round(by), 2, '#f2cc30');
+  if (inView(W.x, W.y, 110)) {
+    const { tg, nm, half } = W, px = (a, b) => [Math.round(W.x + tg.x * a + nm.x * b), Math.round(W.y + tg.y * a + nm.y * b)];
+    const roll = (a0, b0, a1, b1, w, v) => { const L = Math.hypot(a1 - a0, b1 - b0), ua = (a1 - a0) / L, ub = (b1 - b0) / L; for (let q = 0; q <= L; q += 2) for (let o = -w; o <= w; o += 2) { const [X, Y] = px(a0 + ua * q - ub * o, b0 + ub * q + ua * o), ph = ((q + o * 1.5 + G.time * v) % 10 + 10) % 10; R1(X, Y, 2, 2, Math.abs(o) >= w - 1 ? '#1b4a9a' : ph < 5 ? '#ffffff' : '#3c9ae8'); } };
+    for (const s of [-1, 1]) roll(-20, s * (half - 1), 20, s * (half - 1), 4, 34 * s);
+    roll(0, -half + 5, 0, half - 5, 4, 40);
+    ctx.globalAlpha = .8;
+    for (const s of [-1, 1]) for (const a of [-16, 16]) for (let q = 0; q < 6; q++) { const u = (G.time * 2.4 + q / 6) % 1, [X, Y] = px(a * (1 + u * .5), s * (half - 2) * (1 - u * 1.1)); R1(X, Y - Math.round(Math.sin(u * Math.PI) * 5), 2, 2, q % 2 ? '#e8f8ff' : '#8fd0ff'); }
+    const P = G.player, wp = S.ways[0].P, need = P && P.dirt > .35 && !P.washing;
+    for (let q = 0; q < 3; q++) {
+      const k = Math.round(wp.length * (.13 + q * .07)), p = wp[k], p2 = wp[k + 3], a = Math.atan2(p2.y - p.y, p2.x - p.x), ca = Math.cos(a), sa = Math.sin(a), lit = need && ((G.time * 6) | 0) % 3 === q;
+      ctx.globalAlpha = need ? 1 : .8;
+      for (let o = -7; o <= 7; o++) for (let t = 0; t < 4; t++) { const l = 4 - Math.abs(o) + t; R1(Math.round(p.x + ca * l - sa * o), Math.round(p.y + sa * l + ca * o), 2, 2, lit ? '#ffd23f' : '#ffffff'); }
     }
-    const ph = (G.time * 10) % 4;
-    for (let o = -14; o <= 14; o += 4) R1(Math.round(W.x + W.nm.x * o + W.tg.x * (ph - 2)), Math.round(W.y + W.nm.y * o + W.tg.y * (ph - 2)), 2, 2, '#ff8ab0');
+    ctx.globalAlpha = 1;
   }
   // countdown: every car is wound up with a key
   if (G.state === 'countdown') for (const c of G.cars) {
@@ -695,6 +622,8 @@ function veil(cx, cy, k) {
   nctx.globalCompositeOperation = 'destination-out';
   const hole = (x, y, r, a) => { nctx.fillStyle = 'rgba(0,0,0,' + a + ')'; nctx.beginPath(); nctx.arc(Math.round(x), Math.round(y), r, 0, TAU); nctx.fill(); };
   const soft = (x, y, r, a) => { if (x < -r || x > VW + r || y < -r || y > VH + r) return; const g = nctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(0,0,0,' + a + ')'); g.addColorStop(1, 'rgba(0,0,0,0)'); nctx.fillStyle = g; nctx.fillRect(x - r, y - r, r * 2, r * 2); };
+  // (under the bed it is dark already: hardly any veil there, or nobody would see the boxes)
+  if (S.open > 0) { const [x0, y0, x1, y1] = S.bed; nctx.fillStyle = 'rgba(0,0,0,' + (.7 * S.open).toFixed(3) + ')'; nctx.fillRect(x0 - cx, y0 - cy, x1 - x0, y1 - y0 + 8); }
   for (const c of G.cars) {
     if (c.fall > 0 && c.fallKind === 'suck') continue;
     const x = c.x - cx, y = c.y - cy; if (x < -90 || x > VW + 90 || y < -90 || y > VH + 90) continue;
@@ -710,11 +639,34 @@ function veil(cx, cy, k) {
   // the night light keeps the start line and the grid in light (rule 14), the gap under the door, the projector
   const [lx, ly] = S.nightlight, p0 = T.path[0]; soft(lx - cx + 40, ly - cy + 40, 190, .75); soft(p0.x - cx, p0.y - cy, 90, .7); soft(p0.x - cx, p0.y + 110 - cy, 90, .55);
   const [d0, d1] = S.door; for (let x = d0; x < d1; x += 20) soft(x + 10 - cx, T.H - 24 - cy, 40, .45);
-  const [px, py] = S.projector; soft(px - cx, py - cy, 50, .5);
+  const [px, py] = S.projector; soft(px - cx, py - cy, 70, .8); soft(S.wash.x - cx, S.wash.y + 24 - cy, 90, .6); // (the projector, the sign of the car wash)
   ctx.drawImage(night, 0, 0);
 }
 
-// on the screen: the light from the window by day, the flicker before bedtime, the night with the projected stars
+// the star projector on the night table in the dark: its dome shines, turning beams of light fan out of it, and the stars it throws over the floor lie IN
+// the beams and turn with them (no moon any more: it looked like a real one flying through the room, 1S14-15). px, py = where it stands on the screen
+const PROJ = { beams: 6, w: .17, far: 620, v: .16 }, STARS = ['#ffe58a', '#ff9ac8', '#8ad8ff', '#a8f0a0'];
+const STAR = [[0, -4, 1, 2], [-1, -2, 3, 1], [-4, -1, 9, 1], [-3, 0, 7, 1], [-2, 1, 5, 1], [-3, 2, 3, 1], [1, 2, 3, 1], [-3, 3, 2, 1], [2, 3, 2, 1]];
+function drawProjector(px, py, k) {
+  const far = PROJ.far; if (px < -far || px > VW + far || py < -far || py > VH + far) return;
+  const beam = q => G.time * PROJ.v + q * TAU / PROJ.beams;
+  ctx.save();
+  const g = ctx.createRadialGradient(px, py, 8, px, py, far); g.addColorStop(0, 'rgba(255,240,180,.34)'); g.addColorStop(.35, 'rgba(255,240,180,.16)'); g.addColorStop(1, 'rgba(255,240,180,0)');
+  ctx.globalAlpha = k; ctx.fillStyle = g; ctx.beginPath();
+  for (let q = 0; q < PROJ.beams; q++) { const a = beam(q); ctx.moveTo(px, py); ctx.lineTo(px + Math.cos(a - PROJ.w) * far, py + Math.sin(a - PROJ.w) * far); ctx.lineTo(px + Math.cos(a + PROJ.w) * far, py + Math.sin(a + PROJ.w) * far); ctx.closePath(); }
+  ctx.fill(); ctx.restore();
+  for (let q = 0; q < 84; q++) {
+    const d = 46 + ((q / PROJ.beams | 0) + hash(q, 1, 156) * .7) * 38, a = beam(q % PROJ.beams) + (hash(q, 2, 156) - .5) * PROJ.w * 1.6, x = Math.round(px + Math.cos(a) * d), y = Math.round(py + Math.sin(a) * d), z = d > 260 ? 2 : 1;
+    if (d > far || x < -9 || x > VW + 9 || y < -9 || y > VH + 9) continue;
+    ctx.globalAlpha = k * .85 * (1 - d / far * .75);
+    for (const [sx, sy, w, h] of STAR) R1(x + sx * z, y + sy * z, w * z, h * z, STARS[q % 4]);
+  }
+  ctx.globalAlpha = .5 * k; disc(Math.round(px), Math.round(py), 20, '#fff0b4'); ctx.globalAlpha = k;
+  disc(Math.round(px), Math.round(py), 11, '#fff6d0'); for (let q = 0; q < 6; q++) { const a = beam(q); R1(Math.round(px + Math.cos(a) * 7) - 1, Math.round(py + Math.sin(a) * 7) - 1, 3, 3, STARS[q % 4]); }
+  ctx.globalAlpha = 1;
+}
+
+// on the screen: the light from the window by day, the flicker before bedtime, the night with the star projector
 function drawToySky(cx, cy) {
   const T = G.T, S = T.toys, ev = T.ev; if (!ev) return;
   const k = ev.toyDark;
@@ -744,34 +696,20 @@ function drawToySky(cx, cy) {
   if (ev.toyFlick > 0 && ((G.time * 14) | 0) % 3 === 0) { ctx.fillStyle = 'rgba(10,12,40,.45)'; ctx.fillRect(0, 0, VW, VH); }
   if (k > 0) {
     veil(cx, cy, k);
-    // the star projector throws turning stars and a moon over the whole room
-    const [px, py] = S.projector;
-    ctx.globalAlpha = .8 * k;
-    for (let q = 0; q < 110; q++) {
-      const a = hash(q, 1, 156) * TAU + G.time * .12, d = 60 + hash(q, 2, 156) * 1500, x = px + Math.cos(a) * d - cx, y = py + Math.sin(a) * d * .7 - cy;
-      if (x < -3 || x > VW + 3 || y < -3 || y > VH + 3) continue;
-      const tw = (Math.sin(G.time * 3 + q) + 1) / 2, big = hash(q, 3, 156) < .25;
-      R1(Math.round(x), Math.round(y), 1, 1, '#fff6c8');
-      if (big && tw > .4) { R1(Math.round(x) - 1, Math.round(y), 3, 1, '#ffe9a0'); R1(Math.round(x), Math.round(y) - 1, 1, 3, '#ffe9a0'); }
-    }
-    { const a = G.time * .12 + 2, d = 480, x = Math.round(px + Math.cos(a) * d - cx), y = Math.round(py + Math.sin(a) * d * .7 - cy);
-      if (x > -20 && x < VW + 20 && y > -20 && y < VH + 20) { disc(x, y, 9, '#fff3b0'); disc(x + 4, y - 2, 8, '#1a1c48'); } }
+    if (S.open < 1) drawProjector(S.projector[0] - cx, S.projector[1] - cy, k * (1 - S.open)); // (not through the bed)
     ctx.globalAlpha = .35 * k; disc(Math.round(S.nightlight[0] - cx), Math.round(S.nightlight[1] - cy), 10, '#ffd27a'); ctx.globalAlpha = 1;
     // the little blue lights of the robot in the dark
     const R = ev.toyRobot;
-    if (R && R.out) { const x = Math.round(R.x - cx), y = Math.round(R.y - cy); ctx.globalAlpha = .45 * k; disc(x, y, 8, '#4ab8ff'); ctx.globalAlpha = 1; R1(x - 1, y - 1, 3, 3, '#bfe8ff'); }
+    if (R && R.out) { const x = Math.round(R.x - cx), y = Math.round(R.y - cy); ctx.globalAlpha = .45 * k; disc(x, y, 8, R.prey ? '#ff4a3a' : '#4ab8ff'); ctx.globalAlpha = 1; R1(x - 1, y - 1, 3, 3, '#bfe8ff'); }
   }
 }
 
-// parquet (30) is slippery like sheet ice, but only half as bad ("like in socks"); the soft way over the duvet (31) and the duvet itself (0 up on
-// the bed) are a little slower; dust under the bed (120) is like mud; the baseplate of the town (121) is a little bumpy, full grip; the swept
-// floor under the bed (122) is a little slower, the stairs of blocks (123) slow (you climb)
+// parquet (30) is slippery like sheet ice, but only half as bad ("like in socks"); dust under the bed (120) brakes (off-road cars less) and has little grip;
+// the baseplate of the town (121) is a little bumpy, full grip; the swept way under the bed (122) grips well
 function toySurf(c) {
   if (c.surf === 30) return [1, 4.5 * c.def.turn * c.def.turn, .78, .8];
-  if (c.surf === 31) return [.94, 8, .95];
-  if (c.surf === DUST) return [.5, 3, .7];
-  if (c.surf === FLOORU) return [.84, 9, .95];
-  if (c.surf === STEPS) return [.48, 10, .9];
+  if (c.surf === DUST) return [Math.min(.8, .38 + .2 * c.def.mud), 4, .75];
+  if (c.surf === FLOORU) return [.94, 9, 1];
   if (c.surf === PLATE) return [.93, 9, .95];
   return null;
 }
@@ -781,5 +719,5 @@ function toySurf(c) {
 export const toyHooks = {
   surf: toySurf, init: initToys, events: { spielzeug: initToyEvents, saugroboter: initRobot, schlafenszeit: initNight }, update: toyUpdate, collisions: toyCollisions,
   target: toyTarget, lane: toyLane, throttle: toyThrottle, progress: toyProgress, ground: toyGround, respawn: toyRespawn,
-  deck: toyDeck, drawCar: drawToyCar, drawGround: drawToyGround, drawAbove: drawToyAbove, drawSky: drawToySky, noBeams: () => true,
+  drawCar: drawToyCar, drawGround: drawToyGround, drawAbove: drawToyAbove, drawSky: drawToySky, noBeams: () => true,
 };

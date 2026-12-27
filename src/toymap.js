@@ -1,25 +1,20 @@
-import { HALF, TAU, clamp, hash, hex, mk, vnoise } from './core.js';
+import { HALF, TAU, hash, hex, mk, vnoise } from './core.js';
 import { nearestIdx, paintTools, startLine } from './bau.js';
 import { stampWay } from './kit.js';
 import { polyPts } from './volcanomap.js';
 
-// ---------- Spielzimmer Rev 2 (plaene/SPIELZIMMER_REV2.md): the kids' room as a room. A toy car is a toy car here, the furniture is huge ----------
-// Lap (clockwise): the printed road of the play mat (the start, north), the parquet corner, the wooden train on the parquet, then the fork:
-// up the ramp of books ONTO the bed (duvet with folds that are little hills, the teddy, the two pillows at the head, the pillow throws you over the
-// gap onto the desk) or UNDER the bed (dark, dust, boxes, lost toys, the monster plush; a long staircase of building blocks up onto the desk).
-// Both meet on the desk (lined paper on the maple top, crayons, the eraser, the paint box with its clean way round it, the ruler as a bridge to
-// the second table), down the marble run to the floor, through the building-block town on a big baseplate (an open field), past the toy car
-// wash in its bay and onto the start straight.
-// Terrain codes on the floor: 0 the pile of the rug, 1 road (the printed road, the swept floor under the bed, the desk, books, blocks, the ruler,
-// the wash bay), 2 plasticine, 30 parquet (half as slippery as sheet ice), 32 watercolour (on the desk, it colours), 120 dust under the bed
-// (like mud, grey), 121 the baseplate of the town (bumpy, full grip), 122 the swept floor under the bed (a little slower: low, dark), 123 the
-// staircase of blocks (slow: you climb). Up on the bed the car reads the bed top instead (bedT: 0 duvet, 31 the
-// soft way over it, 1 the pillows), because the bed lies over the floor under it (see toys.js: levels).
-export const DUST = 120, PLATE = 121, FLOORU = 122, STEPS = 123, PARQUET = 30, BLANKET = 31, PAINT = 32;
-// what a pixel is (kind): the level a car there can be on follows from it (toys.js)
-export const KD = { FLOOR: 1, RUG: 2, BED: 3, DESK: 4, RAMP: 5, RULER: 6, TOWER: 7, STAIRS: 8, CITY: 9 };
-// the side ways (wayM): under the bed (and its stairs), the wash bay, the clean way round the paint box
-export const WAY = { UNDER: 1, BAY: 2, PAINT: 3 };
+// ---------- Spielzimmer Rev 3 (plaene/SPIELZIMMER_REV2.md, "Nacharbeit"): the kids' room as a room, everything happens on the floor ----------
+// Lap (clockwise): the printed road of the play mat (the start, north), the parquet corner, the wooden train on the parquet, then straight UNDER THE BED
+// (nobody drives on it): dark, a taped way winds between the boxes, a trail through the thick dust cuts one of its bends short; out again at the south
+// side of the bed into the big floor in front of it: along the xylophone, back along the toy garage (or down through the lane full of plasticine), past
+// the glass jar of marbles into the building-block town on its baseplate (an open field), past the toy car wash in its bay and onto the start straight.
+// Terrain codes: 0 the pile of the rug, 1 road (the printed road, the wash bay), 2 plasticine, 30 parquet (half as slippery as sheet ice), 120 dust under the
+// bed (slow, grey), 121 the baseplate of the town (bumpy, full grip), 122 the swept way under the bed.
+export const DUST = 120, PLATE = 121, FLOORU = 122, PARQUET = 30;
+// what a pixel is (kind)
+export const KD = { FLOOR: 1, RUG: 2, BED: 3, CITY: 4 };
+// the side ways (wayM): the wash bay, the trail through the dust under the bed, the lane full of plasticine
+export const WAY = { BAY: 1, DUST: 2, KNETE: 3 };
 
 // (an object literal: its fields stay fast to read in the loops over every pixel)
 const K = {
@@ -30,18 +25,17 @@ const K = {
   road: hex('#686e78'), road1: hex('#61666f'), road2: hex('#727882'), roadE: hex('#f4f4ee'), zebra: hex('#f0f0ea'),
   frame: hex('#8a5a32'), frameL: hex('#b07a48'), frameD: hex('#4e3018'), post: hex('#9a6638'),
   duv: hex('#3f6fc0'), duv1: hex('#3765b2'), duv2: hex('#4a7ccc'), duvL: hex('#6c9ce0'), duvD: hex('#2a4c8e'), duvS: hex('#2f5aa4'), star: hex('#ffe58a'), starD: hex('#e8c45a'), moon: hex('#fff4c8'),
-  path: hex('#8fb4ea'), path1: hex('#82a8e2'), pathE: hex('#f2f6ff'), stitch: hex('#ffffff'),
   sheet: hex('#f6f4ee'), sheetD: hex('#dcd8ce'), pil: hex('#fbfbf8'), pil1: hex('#eceae2'), pilS: hex('#c8c4b8'), pilD: hex('#a8a498'), pilL: hex('#ffffff'), pilP: hex('#f3c6cf'),
   face: hex('#2f5aa4'), faceD: hex('#1e3c74'), faceL: hex('#4a7ccc'),
-  under: hex('#4a3a2c'), under1: hex('#40322a'), underL: hex('#5a4834'), dust: hex('#9a948c'), dust1: hex('#b8b2a8'), dustD: hex('#7a746c'),
-  box: hex('#c8a070'), boxD: hex('#8a6a40'), boxL: hex('#e0bc88'), tapeB: hex('#d8c8a0'),
-  wood0: hex('#e2c08e'), wood1: hex('#d8b482'), wood2: hex('#ead09e'), woodG: hex('#c49a64'), woodE: hex('#9a6e3e'), woodF: hex('#a87a48'), woodFD: hex('#6a4628'), leg: hex('#5a3a1e'),
-  paper: hex('#fbfaf4'), paperL: hex('#c6dbf0'), paperM: hex('#f0a8a8'), pencil: hex('#55555f'), paperE: hex('#d8d4c6'),
-  pages: hex('#f6eedc'), pagesD: hex('#d8ccb0'), ruler: hex('#f4cc4c'), rulerL: hex('#fadc7a'), rulerD: hex('#b88a20'), tick: hex('#3a2a10'),
+  dust: hex('#9a948c'), dust1: hex('#b8b2a8'), dustD: hex('#7a746c'),
+  box: hex('#c8a070'), boxL: hex('#e0bc88'), tapeB: hex('#d8c8a0'),
+  wood1: hex('#d8b482'), wood2: hex('#ead09e'), woodG: hex('#c49a64'), woodF: hex('#a87a48'), woodFD: hex('#6a4628'),
+  paper: hex('#fbfaf4'), paperE: hex('#d8d4c6'),
+  pages: hex('#f6eedc'), pagesD: hex('#d8ccb0'),
   rail: hex('#e8c890'), railL: hex('#f4dcae'), railD: hex('#b8945e'), groove: hex('#8a6a40'),
   hull: hex('#ececf0'), hullD: hex('#9a9aa6'), dark: hex('#2a2a32'), ink: hex('#1b120c'),
   plate: hex('#4aa85a'), plateL: hex('#66c474'), plateD: hex('#327c40'), arrow: hex('#f4f4ee'),
-  bay: hex('#a8d4f0'), bay1: hex('#b8dcf4'), bayS: hex('#5a9ac8'),
+  bay: hex('#a8d4f0'), bay1: hex('#b8dcf4'), bayS: hex('#5a9ac8'), haz: hex('#ffd23f'), hazD: hex('#1b1408'),
 };
 // plasticine and watercolour: main, dark, light
 const COLS = [['#e04848', '#a02a2a', '#ff8a7a'], ['#3c6ee0', '#24449a', '#8ab0ff'], ['#f2cc30', '#b8920e', '#fff08a'], ['#40b850', '#24803a', '#9ae49a']].map(a => a.map(hex));
@@ -67,67 +61,40 @@ function wayOf(P, path, N, id) {
   return { id, P: pts.map((p, k) => ({ x: p.x, y: p.y, i: (i0 + Math.round(span * k / Math.max(1, pts.length - 1))) % N })), i0, i1 };
 }
 
-// terrain, before the ground is painted. S: { MW, MH, def, ter, dist, near, path, tan, nrm, N }
+// terrain, before the ground is painted. S: { MW, MH, def, ter, dist, path, N }
 export function* toyTerrain(S) {
-  const { MW, MH, def, ter, dist, near, path, N } = S, A = MW * MH;
-  const kind = new Uint8Array(A), upM = new Uint8Array(A), alt = new Uint8Array(A), wayM = new Uint8Array(A), hM = new Uint8Array(A), wayD = new Uint8Array(A);
-  const ix = p => nearestIdx(path, p[0], p[1]);
-  const bed = def.bed, [TA, TB] = def.desk, [tx, ty, tr] = def.tower, [rx, rh] = def.ruler, U = def.under, city = def.city.box;
-  const rampA = ix(def.ramp[0]), rampB = ix(def.ramp[1]), lipI = ix(def.lip), t0 = ix([tx + tr, ty]), t1 = ix([tx - tr, ty]);
-  const [sx, sy0, sy1] = U.stairs;
+  const { MW, MH, def, ter, dist, path, N } = S, A = MW * MH;
+  const kind = new Uint8Array(A), alt = new Uint8Array(A), wayM = new Uint8Array(A), wayD = new Uint8Array(A);
+  const bed = def.bed, U = def.under, city = def.city.box;
   yield;
   const kindRows = (ya, yb) => { for (let y = ya; y < yb; y++) for (let x = 0; x < MW; x++) {
-    const j = y * MW + x, road = dist[j] < HALF, i = near[j];
+    const j = y * MW + x, road = dist[j] < HALF;
     let k = KD.FLOOR, t = PARQUET;
     if (inRR(def.rug, x, y, 18)) { k = KD.RUG; t = road ? 1 : 0; }
     if (inR(city, x, y)) { k = KD.CITY; t = PLATE; alt[j] = 1; }
-    if (inR(bed, x, y)) { k = KD.BED; t = DUST; upM[j] = 1; }
-    else if (inR(TA, x, y) || inR(TB, x, y)) { k = KD.DESK; t = 1; upM[j] = 1; }
-    else if (y >= TA[3] && y < TB[1] && Math.abs(x + .5 - rx) < rh) { k = KD.RULER; t = 1; upM[j] = 1; }
-    else if ((road && i >= t0 - 10 && i <= t1 + 2) || Math.hypot(x + .5 - tx, y + .5 - ty) < tr) { k = KD.TOWER; t = 1; upM[j] = 1; }
-    else if (dist[j] < HALF + 3 && i >= rampA - 1 && i <= rampB + 1) { k = KD.RAMP; t = 1; upM[j] = 1; hM[j] = clamp(Math.round(100 * (i - rampA) / Math.max(1, rampB - rampA)), 0, 100); }
-    // the floor under and between the desk tables: nobody gets there (a car that falls off the desk is set back on it), no way for anybody
-    if (k === KD.FLOOR && x >= TA[0] - 12 && y >= TA[3] && y < TB[3] + 24) t = 11;
+    if (inR(bed, x, y)) { k = KD.BED; t = road ? FLOORU : DUST; }
     kind[j] = k; ter[j] = t;
   } };
   for (let y = 0; y < MH; y += 40) { kindRows(y, Math.min(MH, y + 40)); yield; }
-  yield;
-  // plasticine: blobs that grow in from the edge of the way (the town's alleys), never across the whole of it
-  for (const [px, py, pr] of def.knete) for (let y = Math.floor(py - pr * 1.4); y <= py + pr * 1.4; y++) for (let x = Math.floor(px - pr * 1.4); x <= px + pr * 1.4; x++) {
+  // plasticine: blobs that grow in from the edge of the way, never across the whole of it; dust lying in the inside of the bends under the bed
+  const blob = (px, py, pr, code, ok, sd) => { for (let y = Math.floor(py - pr * 1.4); y <= py + pr * 1.4; y++) for (let x = Math.floor(px - pr * 1.4); x <= px + pr * 1.4; x++) {
     if (x < 0 || y < 0 || x >= MW || y >= MH) continue;
-    const j = y * MW + x; if (kind[j] !== KD.CITY && kind[j] !== KD.RUG && kind[j] !== KD.FLOOR) continue;
-    if (Math.hypot(x + .5 - px, (y + .5 - py) * 1.15) < pr * (.8 + .45 * vnoise(x * .18, y * .18, 161))) ter[j] = 2;
-  }
-  // under the bed: dust everywhere, a swept way through it (the side way), dust lying in the inside of its bends; the staircase of blocks
-  const under = wayOf(U.pts, path, N, WAY.UNDER);
-  stampWay(U.pts, U.half, (j, d) => {
-    const x = j % MW, y = j / MW | 0; wayD[j] = Math.round(U.half - d);
-    if (kind[j] === KD.DESK || kind[j] === KD.TOWER) { wayM[j] = WAY.UNDER; alt[j] = 1; return; }
-    wayM[j] = WAY.UNDER; alt[j] = 1;
-    if (y >= sy0 && y < sy1 && Math.abs(x + .5 - sx) < U.half) { kind[j] = KD.STAIRS; ter[j] = STEPS; upM[j] = 1; hM[j] = clamp(Math.round(125 * (y - sy0) / (sy1 - sy0)), 0, 125); return; }
-    if (kind[j] === KD.BED) { ter[j] = d > U.half - 4 && hash(x, y, 162) < .5 ? DUST : FLOORU; return; }
-    if (ter[j] !== 2) ter[j] = kind[j] === KD.RUG ? 1 : PARQUET;
-  }, MW, MH);
-  for (const [px, py, pr] of U.dust) for (let y = Math.floor(py - pr - 4); y <= py + pr + 4; y++) for (let x = Math.floor(px - pr - 4); x <= px + pr + 4; x++) {
-    const j = y * MW + x; if (wayM[j] !== WAY.UNDER || kind[j] !== KD.BED) continue;
-    if (Math.hypot(x + .5 - px, y + .5 - py) < pr * (.75 + .5 * vnoise(x * .2, y * .2, 163))) ter[j] = DUST;
-  }
+    const j = y * MW + x; if (ok(j) && Math.hypot(x + .5 - px, (y + .5 - py) * 1.15) < pr * (.8 + .45 * vnoise(x * .18, y * .18, sd))) ter[j] = code;
+  } };
+  for (const [px, py, pr] of def.knete) blob(px, py, pr, 2, j => kind[j] !== KD.BED, 161);
+  for (const [px, py, pr] of U.dust) blob(px, py, pr, DUST, j => kind[j] === KD.BED, 163);
   yield;
-  // the wash bay beside the last bend, the clean way round the paint box on the desk (both side ways), the watercolour on the desk
-  const bay = wayOf(def.bay.pts, path, N, WAY.BAY), paintW = wayOf(def.paintFork.pts, path, N, WAY.PAINT);
+  // the side ways: the wash bay beside the last bend, the trail through the dust, the lane full of plasticine (all of its middle part)
+  const ways = [wayOf(def.bay.pts, path, N, WAY.BAY), wayOf(U.trail.pts, path, N, WAY.DUST), wayOf(def.kneteWay.pts, path, N, WAY.KNETE)];
+  const [ky0, ky1] = def.kneteWay.full;
   stampWay(def.bay.pts, def.bay.half, (j, d) => { wayD[j] = Math.round(def.bay.half - d); wayM[j] = WAY.BAY; alt[j] = 1; ter[j] = 1; }, MW, MH);
-  stampWay(def.paintFork.pts, def.paintFork.half, j => { if (kind[j] === KD.DESK && dist[j] >= HALF) { wayM[j] = WAY.PAINT; alt[j] = 1; } }, MW, MH);
-  for (const [px, py, pr] of def.paints) for (let y = Math.floor(py - pr - 3); y <= py + pr + 3; y++) for (let x = Math.floor(px - pr - 3); x <= px + pr + 3; x++) {
-    const j = y * MW + x; if (kind[j] !== KD.DESK || wayM[j]) continue;
-    if (Math.hypot(x + .5 - px, (y + .5 - py) * 1.3) < pr + (vnoise(x * .25, y * .25, 141) - .5) * 5) ter[j] = PAINT;
-  }
-  // the top of the bed (what a car up there drives on): the pillows, the soft way over the duvet, the duvet
-  const BW = bed[2] - bed[0], BH = bed[3] - bed[1], bedT = new Uint8Array(BW * BH);
-  for (let y = bed[1]; y < bed[3]; y++) for (let x = bed[0]; x < bed[2]; x++) {
-    const j = y * MW + x, q = (y - bed[1]) * BW + x - bed[0];
-    bedT[q] = def.pillows.some(p => inR(p, x, y)) || x >= def.sheet ? 1 : dist[j] < HALF ? BLANKET : 0;
-  }
-  return { kind, upM, alt, wayM, wayD, hM, bedT, ways: [under, bay, paintW], rampA, rampB, lipI, t0, t1 };
+  stampWay(U.trail.pts, U.trail.half, (j, d) => { if (dist[j] < HALF) return; wayD[j] = Math.round(U.trail.half - d); wayM[j] = WAY.DUST; alt[j] = 1; }, MW, MH);
+  stampWay(def.kneteWay.pts, def.kneteWay.half, (j, d) => {
+    if (dist[j] < HALF) return;
+    const x = j % MW, y = j / MW | 0; wayD[j] = Math.round(def.kneteWay.half - d); wayM[j] = WAY.KNETE; alt[j] = 1;
+    if (y > ky0 + 6 * vnoise(x * .2, 1.5, 167) && y < ky1 + 6 * vnoise(x * .2, 7.5, 167)) ter[j] = 2;
+  }, MW, MH);
+  return { kind, alt, wayM, wayD, ways };
 }
 
 // painting, after the ground. S: { MW, MH, def, d, set, setT, band, path, tan, nrm, N, ter, dist, near, walls, wallMask, washMask, sd, RT }
@@ -141,76 +108,62 @@ export function* paintToys(S) {
   const shadowDisc = (cx, cy, rr, ox, oy, k = .66) => { for (let dy = -rr; dy <= rr; dy++) for (let dx = -rr; dx <= rr; dx++) if (dx * dx + dy * dy <= rr * rr && (dx - ox) ** 2 + (dy - oy) ** 2 > rr * rr) dk(cx + dx, cy + dy, k); };
   const wallsRect = (x0, y0, w, h, r, o = {}) => { for (let y = y0 + r; y <= y0 + h - r + .1; y += r * 1.4) for (let x = x0 + r; x <= x0 + w - r + .1; x += r * 1.4) walls.push({ x, y, r, ...o }); block(x0 + w / 2, y0 + h / 2, Math.max(w, h) / 2 + 4); };
   const disc = (cx, cy, rr, f, put = px) => { for (let dy = -rr; dy <= rr; dy++) for (let dx = -rr; dx <= rr; dx++) { const dd = Math.hypot(dx, dy); if (dd <= rr) { const c = f(dd, dx, dy); if (c) put(cx + dx, cy + dy, c); } } };
-  const bed = def.bed, [bx0, by0, bx1, by1] = bed, [TA, TB] = def.desk, [rx, rh] = def.ruler, U = def.under, [sx, sy0, sy1] = U.stairs, city = def.city.box;
-  const FACE = 14, BFACE = 18, zi = nearestIdx(path, def.zebra[0], def.zebra[1]);
+  const [bx0, by0, bx1, by1] = def.bed, U = def.under, city = def.city.box, inY = U.in, outX = U.out;
+  const BFACE = 18, zi = nearestIdx(path, def.zebra[0], def.zebra[1]);
   const plateAt = (x, y) => { const u = (x - city[0]) % 10, v = (y - city[1]) % 10, du = u - 4.5, dv = v - 4.5, dd = du * du + dv * dv; return x - city[0] < 3 || city[2] - 1 - x < 3 || y - city[1] < 3 || city[3] - 1 - y < 3 ? K.plateD : dd < 6 ? (du + dv < -1 ? K.plateL : du + dv > 1.5 ? K.plateD : K.plate) : dd < 9 && du + dv > 0 ? K.plateD : K.plate; };
   // a smooth wobble for the grain of the wood, made once (a noise call per pixel would be slow)
   const GT = new Float32Array(4096); for (let k = 0; k < 4096; k++) GT[k] = vnoise(k / 9, 3.3, sd + 45);
-  const kneteUnder = new Map(), PQ = [K.pq0, K.pq1, K.pq2, K.pq3], WD = [K.wood0, K.wood1, K.wood2]; // (what lies under the plasticine: the robot sucks it up, toys.js)
+  const kneteUnder = new Map(), PQ = [K.pq0, K.pq1, K.pq2, K.pq3]; // (what lies under the plasticine: the robot sucks it up, toys.js)
   const plank = (x, y) => { const row = (y - 24) / 40 | 0, sh = (row * 131) % 300, u = (x + sh) % 300, id = hash((x + sh) / 300 | 0, row, sd + 44); return { row, u, v: (y - 24) % 40, id }; };
+  // the way on the floor (parquet and under the bed): two strips of masking tape and dashes in the middle; null = no mark here
+  const taped = (x, y, j) => {
+    const dd = dist[j], o = Math.abs(off(j));
+    if (dd > HALF - 5 && dd < HALF - 1) return (x + y) % 5 ? K.tape : K.tapeD;
+    return dd < HALF && o < 1.4 && near[j] % 18 < 9 ? K.tape : null;
+  };
+  // parquet: wide oak planks, staggered, with grain; before the bed white arrows of tape and the shade that the bed throws on its way in and out
+  const parquet = (x, y, j) => {
+    const p = plank(x, y), [ux0, uy0, ux1, uy1] = def.rug;
+    let c = PQ[(p.id * 4) | 0];
+    if ((p.v + GT[((p.u >> 2) + (p.id * 1000 | 0)) & 4095] * 14) % 8 < .7) c = K.pqG;
+    if (p.v === 0 || p.u === 0) c = K.pqS;
+    c = taped(x, y, j) || c;
+    if (x > bx0 - 96 && x < bx0 - 16 && Math.abs(y - inY) < 15) { const u = (x - bx0 + 96 + Math.abs(y - inY) + 26) % 26; if (u < 7) c = K.pilL; }
+    // the fringe at both short ends of the rug
+    if (y > uy0 + 4 && y < uy1 - 4 && ((x >= ux0 - 7 && x < ux0) || (x >= ux1 && x < ux1 + 7)) && y % 3 === 0) c = K.fringe;
+    if (x > bx0 - 30 && x < bx0 && y < by1 + BFACE) c = shade(c, 1 - .6 * (x - bx0 + 30) / 30);
+    return c;
+  };
 
   yield;
-  // ----- the ground: parquet (wide oak planks), the play mat with its printed town and road, the floor under the bed, the desk, the ramp of
-  // books, the ruler, the stairs of blocks, the baseplate of the town, the walls of the room -----
+  // ----- the ground: parquet, the play mat with its printed town and road, the floor under the bed, the baseplate of the town, the walls of the room -----
   const groundRows = (ya, yb) => { for (let y = ya; y < yb; y++) for (let x = 0; x < MW; x++) {
     const j = y * MW + x, t = ter[j], kd = kind[j], road = dist[j] < HALF, i = near[j];
     let c;
     if (t === 2) {
       // plasticine: squashed flat, a darker rim, fingerprints shine
-      const P = COLS[def.knete[nearestKnete(def.knete, x, y)][3]], h = hash(x, y, sd + 46);
-      c = edgeOf(j, 2) ? P[1] : h < .06 ? P[2] : ((x >> 2) + (y >> 2)) % 5 === 0 ? shade(P[0], .92) : P[0];
-      if (kd === KD.CITY) kneteUnder.set(j, plateAt(x, y));
+      // (the lane full of it: thick rolls in four colours side by side, a seam between them)
+      const lane = RT.wayM[j] === WAY.KNETE, roll = (y - def.kneteWay.full[0] + 60 + GT[x & 4095] * 3) / 17, P = COLS[lane ? (roll | 0) % 4 : def.knete[nearestKnete(def.knete, x, y)][3]], h = hash(x, y, sd + 46), v = roll - (roll | 0);
+      c = edgeOf(j, 2) ? P[1] : lane && v < .1 ? P[1] : lane && v > .3 && v < .42 ? P[2] : h < .06 ? P[2] : ((x >> 2) + (y >> 2)) % 5 === 0 ? shade(P[0], .92) : P[0];
+      if (!lane) kneteUnder.set(j, kd === KD.CITY ? [plateAt(x, y), PLATE] : kd === KD.FLOOR ? [parquet(x, y, j), PARQUET] : null);
     } else if (kd === KD.BED) {
-      // under the bed: the floor in the shade, grey dust in fluffy lumps, the swept way a little lighter (the bed itself is a picture of its own, toys.js)
-      const p = plank(x, y), h = hash(x, y, sd + 48);
+      // under the bed: grey dust in fluffy lumps, the swept way with its tape clearly lighter, the trail through the dust with the lines of wheels
+      // (the bed itself is a picture of its own, toys.js)
+      const p = plank(x, y), h = hash(x, y, sd + 48), way = dist[j] < HALF, trail = RT.wayM[j] === WAY.DUST;
       c = p.v === 0 || p.u === 0 ? K.pqS : PQ[(p.id * 4) | 0];
       if (t === DUST) {
-        // grey fluff in lumps (dust bunnies), a soft light rim on them
         const lump = vnoise(x / 11, y / 11, sd + 53), v = (lump * 7 + h) % 1;
         c = lump > .58 ? (v > .5 ? K.dust1 : K.dust) : v > .62 ? K.dust : v < .3 ? K.dustD : mixC(c, K.dust, .6);
         if (h < .05) c = K.dust1;
-      }
-      c = shade(c, t === DUST ? .78 : RT.wayM[j] === WAY.UNDER ? .85 : .5);
-      if (t !== DUST && RT.wayM[j] === WAY.UNDER && RT.wayD[j] >= 1 && RT.wayD[j] <= 3) c = shade(K.tape, .7);
-    } else if (kd === KD.DESK) {
-      // the desk: maple boards; the road a long strip of lined paper with pencil edges
-      const r0 = inR(TA, x, y) ? TA : TB, e = Math.min(x - r0[0], r0[2] - 1 - x, y - r0[1], r0[3] - 1 - y), bd = (y - r0[1]) / 46 | 0;
-      c = WD[(hash(bd, 5, sd) * 3) | 0];
-      if ((y - r0[1]) % 46 === 0) c = K.woodG; else if ((y - r0[1] + GT[((x >> 3) + bd * 300) & 4095] * 12) % 7 < .8) c = shade(c, .92);
-      if (e < 3) c = e < 1 ? K.woodE : K.wood2; // a light bevel along the edge of the top
-      const way = RT.wayM[j];
-      if ((road || way) && e >= 3 && t !== PAINT) {
-        c = (y + 2) % 6 === 0 ? K.paperL : K.paper;
-        if (Math.abs(x - 1210) < 1 && road) c = K.paperM;
-        if (road && !way && dist[j] > HALF - 2.5) c = dist[j] > HALF - 1 ? K.paperE : K.pencil;
-        if (way === WAY.PAINT && !road) { let rim = false; for (const q of [-2, 2, -2 * MW, 2 * MW]) if (RT.wayM[j + q] !== WAY.PAINT && !(dist[j + q] < HALF)) rim = true; if (rim) c = K.pencil; }
-      } else if (t === PAINT) {
-        const P = COLS[def.paints[nearestKnete(def.paints, x, y)][3]];
-        c = edgeOf(j, PAINT) ? P[1] : vnoise(x / 4, y / 2, sd + 47) > .7 ? P[2] : mixC(P[0], [255, 255, 255], .15);
-      }
-    } else if (kd === KD.RAMP) {
-      // the ramp: books lying on top of each other, each one a step higher; the pages show at the front of every book, the top one lightest
-      const a = (i - RT.rampA) * 2, bk = Math.max(0, a / 34 | 0), fr = a - bk * 34, B = BOOKS[bk % BOOKS.length], o = Math.abs(off(j)), lit = .86 + RT.hM[j] / 100 * .22;
-      c = o > HALF ? B[1] : fr < 4 ? K.pagesD : fr < 8 ? ((y % 2) ? K.pages : K.pagesD) : B[0];
-      if (fr >= 8 && (Math.abs(o - 14) < 1 || Math.abs(o - 22) < .7)) c = shade(B[0], 1.18);
-      c = shade(c, lit);
-    } else if (kd === KD.RULER) {
-      // the ruler: yellow, a tick every millimetre-ish, longer ones every 5 and 10
-      const q = x + .5 - (rx - rh), yy = y - TA[3];
-      c = q < 1.2 || q > rh * 2 - 1.2 ? K.rulerD : (q < 4 && yy % 3 === 0) || (q < 7 && yy % 15 === 0) || (q < 10 && yy % 30 === 0) ? K.tick : vnoise(x / 2, y / 30, sd + 48) > .7 ? K.rulerL : K.ruler;
-    } else if (kd === KD.STAIRS) {
-      // the staircase: big wooden blocks, a step every 17 px, each a little lighter (higher); the edge of every step catches the light
-      const st = (y - sy0) / 17 | 0, sv = (y - sy0) % 17, B = BLOCKS[(st + 2) % BLOCKS.length], ox = Math.abs(x + .5 - sx);
-      c = ox > U.half - 2 ? shade(B, .5) : sv < 2 ? shade(B, 1.3) : sv > 14 ? shade(B, .72) : (x - sx + 40) % 20 === 0 ? shade(B, .8) : B;
-      c = shade(c, .8 + .3 * st / 5);
-    } else if (kd === KD.TOWER) {
-      c = K.woodF;
-    } else if (kd === KD.CITY && RT.wayM[j] !== WAY.BAY) {
+        if (trail) c = Math.abs(RT.wayD[j] - U.trail.half + 8) < 2 ? K.dustD : mixC(c, K.dust1, .55);
+      } else c = taped(x, y, j) || c;
+      c = shade(c, way ? 1.04 : trail ? .95 : .48);
+    } else if (kd === KD.CITY) {
       // the baseplate: green with studs in a grid, painted white arrows along the way (see below)
       c = plateAt(x, y);
-    } else if (RT.wayM[j] === WAY.BAY) {
-      c = (x + y) % 2 ? K.bay : K.bay1;
-      if (dist[j] >= HALF && (x - 4) % 12 === 0) c = K.bayS;
+    } else if (RT.wayM[j] === WAY.BAY && dist[j] >= HALF - 5) {
+      // the wash bay: wet blue tiles with white joints, a blue kerb (over the road itself the parquet goes on)
+      c = RT.wayD[j] < 2 ? K.bayS : x % 9 === 0 || y % 9 === 0 ? K.pilL : (x + y * 2) % 23 < 3 ? K.bay1 : K.bay;
     } else if (kd === KD.RUG) {
       // the play mat: green felt with a printed town (pale side streets, houses, trees, a pond) and the printed road of the race
       const [ux0, uy0, ux1, uy1] = def.rug, h = hash(x, y, sd + 43), e = Math.min(x - ux0, ux1 - 1 - x, y - uy0, uy1 - 1 - y);
@@ -220,7 +173,7 @@ export function* paintToys(S) {
       for (const [qx, qy, qr] of def.ptrees) { if (Math.abs(x - qx) >= qr || Math.abs(y - qy) >= qr) continue; const dd = Math.hypot(x - qx, y - qy); if (dd < qr) c = dd < qr * .55 && x + y < qx + qy ? K.ptreeL : K.ptree; }
       { const [qx, qy, qa, qb] = def.ppond; if (Math.abs(x - qx) < qa && Math.abs(y - qy) < qb) { const e2 = ((x - qx) / qa) ** 2 + ((y - qy) / qb) ** 2; if (e2 < 1) c = e2 > .75 ? K.pondD : K.pond; } }
       if (e < 6) c = e < 2 ? K.rugE : K.rugE2;
-      if (road && t === 1 && RT.wayM[j] !== WAY.UNDER) {
+      if (road && t === 1) {
         const v = hash(x >> 1, y >> 1, sd + 45);
         c = v < .3 ? K.road1 : v > .8 ? K.road2 : K.road;
         if (dist[j] > HALF - 3.5 && dist[j] < HALF - 1.5) c = K.roadE; else if (dist[j] >= HALF - 1.5) c = K.rugE;
@@ -228,19 +181,7 @@ export function* paintToys(S) {
         const z = (i - zi + N) % N; if (z < 12 && dist[j] < HALF - 4 && Math.floor(off(j) + 40) % 8 < 4) c = K.zebra;
       }
     } else {
-      // parquet: wide oak planks, staggered, with grain; on the road two strips of masking tape and dashes in the middle
-      const p = plank(x, y);
-      c = PQ[(p.id * 4) | 0];
-      if ((p.v + GT[((p.u >> 2) + (p.id * 1000 | 0)) & 4095] * 14) % 8 < .7) c = K.pqG;
-      if (p.v === 0 || p.u === 0) c = K.pqS;
-      if (road || RT.wayM[j] === WAY.UNDER) {
-        const dd = road ? dist[j] : 99, wd = RT.wayD[j];
-        if ((dd > HALF - 5 && dd < HALF - 1) || (!road && wd >= 1 && wd <= 4)) c = (x + y) % 5 ? K.tape : K.tapeD;
-        else if (road && Math.abs(off(j)) < 1.4 && i % 18 < 9) c = K.tape;
-      }
-      // the fringe at both short ends of the rug
-      const [ux0, uy0, ux1, uy1] = def.rug;
-      if (y > uy0 + 4 && y < uy1 - 4 && ((x >= ux0 - 7 && x < ux0) || (x >= ux1 && x < ux1 + 7)) && y % 3 === 0) c = K.fringe;
+      c = parquet(x, y, j);
     }
     // the walls of the room: wallpaper along the top (we look at it a little from the front), a skirting board all round
     const e = Math.min(x, y, MW - 1 - x, MH - 1 - y);
@@ -263,34 +204,8 @@ export function* paintToys(S) {
   startLine(S);
 
   yield;
-  // ----- the bed casts its shadow on the floor (south and east of it: the light comes from the window), the desk its own; the faces of the
-  // desk tables with their legs -----
-  for (let y = by1 + BFACE; y < by1 + BFACE + 18; y++) for (let x = bx0 + 8; x < bx1 + 4; x++) if (kind[y * MW + x] !== KD.DESK && kind[y * MW + x] !== KD.STAIRS) dk(x, y, .6 + .3 * (y - by1 - BFACE) / 18);
-  for (const q of [TA, TB]) {
-    for (let y = q[3]; y < q[3] + FACE && y < MH; y++) for (let x = q[0]; x < q[2]; x++) {
-      const k = kind[y * MW + x]; if (k === KD.RULER || k === KD.TOWER) continue;
-      px(x, y, y - q[3] > FACE - 3 ? K.woodFD : (x - q[0]) % 46 === 0 ? K.woodFD : y - q[3] < 2 ? K.woodE : K.woodF);
-    }
-    // legs at the front corners and in the middle, the shadow behind the face
-    for (const lx of [q[0] + 4, q[2] - 16, (q[0] + q[2]) / 2 | 0]) for (let y = q[3] + FACE; y < q[3] + FACE + 10; y++) for (let x = lx; x < lx + 12; x++) { const k = kind[y * MW + x]; if (k === KD.FLOOR || k === KD.RUG || k === KD.CITY) px(x, y, x - lx < 3 ? K.woodF : K.leg); }
-    for (let y = q[3] + FACE; y < q[3] + FACE + 14 && y < MH; y++) for (let x = q[0] + 6; x < q[2] + 12; x++) { const k = kind[y * MW + x]; if (k === KD.FLOOR || k === KD.RUG || k === KD.CITY) dk(x, y, .62 + .25 * (y - q[3] - FACE) / 14); }
-  }
-  // the floor between the bed and the desk lies deep in their shade; the floor right behind a table top and beside it is darker (the top is high)
-  for (let y = by1 + BFACE; y < TA[1]; y++) for (let x = bx0; x < TA[2]; x++) if (kind[y * MW + x] === KD.FLOOR) dk(x, y, .7);
-  for (const q of [TA, TB]) {
-    for (let x = q[0]; x < q[2]; x++) for (let y = q[1] - 4; y < q[1]; y++) { const k = kind[y * MW + x]; if (k === KD.FLOOR || k === KD.RUG || k === KD.CITY) dk(x, y, .5 + .1 * (q[1] - y)); }
-    for (let y = q[1]; y < q[3] + FACE; y++) for (let x = q[0] - 4; x < q[0]; x++) { const k = kind[y * MW + x]; if (k === KD.FLOOR || k === KD.RUG || k === KD.CITY) dk(x, y, .5 + .1 * (q[0] - x)); }
-  }
-  // the ramp of books seen from its side (south): the books lie on top of each other, the stack grows towards the bed, its shadow lies beside it
-  for (let i = RT.rampA; i <= RT.rampB; i++) {
-    const p = path[i], n = nrm[i], f = (i - RT.rampA) / Math.max(1, RT.rampB - RT.rampA), H = Math.round(4 + 16 * f), bk = Math.max(0, (i - RT.rampA) * 2 / 34 | 0);
-    for (let k = 0; k < H + 10; k++) {
-      const x = Math.round(p.x + n.x * (HALF + 1 + k)), y = Math.round(p.y + n.y * (HALF + 1 + k)), kk = kind[y * MW + x]; if (kk !== KD.FLOOR && kk !== KD.RUG) continue;
-      if (k >= H) { dk(x, y, .62 + .03 * (k - H)); continue; }
-      const layer = (H - 1 - k) / 4 | 0, B = BOOKS[(Math.min(layer, bk) + 1) % BOOKS.length];
-      px(x, y, (H - 1 - k) % 4 === 0 ? K.pagesD : layer > bk ? shade(B[1], .7) : (H - 1 - k) % 4 === 3 ? shade(B[0], .8) : B[1]);
-    }
-  }
+  // ----- the bed casts its shadow on the floor south of it (the light comes from the window) -----
+  for (let y = by1 + BFACE; y < by1 + BFACE + 18; y++) for (let x = bx0 + 8; x < bx1 + 28; x++) dk(x, y, .6 + .3 * (y - by1 - BFACE) / 18);
 
   yield;
   // ----- the wooden train: a loop of beech track with two grooves, joints every 40 px, a little station at the top -----
@@ -310,14 +225,14 @@ export function* paintToys(S) {
     wallsRect(qx - 22, qy - 10, 45, 21, 5); }
 
   yield;
-  // ----- under the bed (the floor painted above is in the shade): cardboard boxes along the swept way, lost toys, a sock, the monster plush -----
+  // ----- under the bed (the floor painted above is in the shade): cardboard boxes with a light rim along the way, lost toys, a sock, the monster plush -----
   for (const [qx, qy, w, h] of U.boxes) {
     for (let y = qy; y < qy + h; y++) for (let x = qx; x < qx + w; x++) {
       const e = Math.min(x - qx, qx + w - 1 - x, y - qy, qy + h - 1 - y);
-      px(x, y, shade(e < 1 ? K.boxD : Math.abs(x - qx - w / 2) < 4 ? K.tapeB : e < 3 ? K.boxL : K.box, .8));
+      px(x, y, e < 1 ? K.ink : e < 3 ? K.boxL : Math.abs(x - qx - w / 2) < 4 ? K.tapeB : shade(K.box, .92));
     }
-    for (let x = qx; x < qx + w; x += 6) walls.push({ x: x + 3, y: qy + 3, r: 5, down: true }, { x: x + 3, y: qy + h - 3, r: 5, down: true });
-    for (let y = qy; y < qy + h; y += 6) walls.push({ x: qx + 3, y: y + 3, r: 5, down: true }, { x: qx + w - 3, y: y + 3, r: 5, down: true });
+    for (let x = qx; x < qx + w; x += 6) walls.push({ x: x + 3, y: qy + 3, r: 5 }, { x: x + 3, y: qy + h - 3, r: 5 });
+    for (let y = qy; y < qy + h; y += 6) walls.push({ x: qx + 3, y: y + 3, r: 5 }, { x: qx + w - 3, y: y + 3, r: 5 });
   }
   for (const [qx, qy, what, ci] of U.toys) {
     const P = COLS[ci % 4];
@@ -325,25 +240,26 @@ export function* paintToys(S) {
     else if (what === 'die') { for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) px(qx + x, qy + y, Math.max(Math.abs(x), Math.abs(y)) > 5 ? K.ink : (x * x + y * y < 3 || ((Math.abs(x) - 3) ** 2 + (Math.abs(y) - 3) ** 2 < 2)) ? K.ink : shade(K.hull, .62)); }
     else if (what === 'stub') { for (let k = 0; k < 16; k++) for (let o = -2; o <= 2; o++) px(qx + k, qy + o + k * .2, k > 12 ? shade(K.wood2, .6) : shade(Math.abs(o) === 2 ? P[1] : P[0], .62)); }
     else if (what === 'sock') { for (let k = 0; k < 22; k++) for (let o = -4; o <= 4; o++) px(qx + k + (k > 15 ? (k - 15) * .5 : 0), qy + o + (k > 15 ? (k - 15) * .9 : 0), shade(Math.abs(o) === 4 ? P[1] : k % 6 < 3 ? P[0] : K.hull, .58)); continue; }
-    walls.push({ x: qx + (what === 'stub' ? 8 : 0), y: qy, r: what === 'stub' ? 4 : 6, down: true });
+    walls.push({ x: qx + (what === 'stub' ? 8 : 0), y: qy, r: what === 'stub' ? 4 : 6 });
   }
   { const [mx, my] = U.monster; // a fuzzy dark-purple plush monster with horns, it lies there and stares
     disc(mx, my, 22, (dd, dx, dy) => dd > 21 ? K.ink : hash(mx + dx, my + dy, 164) < .25 ? hex('#3a2448') : dx + dy < -10 ? hex('#5a3a70') : hex('#4a2e5e'));
     for (const s of [-1, 1]) { for (let k = 0; k < 8; k++) for (let o = -2; o <= 2; o++) px(mx + s * (10 + k * .6) + o * .3, my - 18 - k, o === 0 ? hex('#e8e0c8') : hex('#b8b098')); }
     disc(mx, my + 8, 6, dd => dd > 5 ? K.ink : hex('#2a1830'));
-    walls.push({ x: mx, y: my, r: 21, down: true }); }
+    walls.push({ x: mx, y: my, r: 21 }); }
 
   yield;
-  // ----- the bed is a picture of its own (toys.js draws it over the cars under it, or see-through when you are under it): the wooden frame
-  // with four posts, the headboard at the wall, the blue duvet with stars and quilting and its folds, the soft way over it, the white sheet and
-  // the two pillows at the head, the teddy; its side hangs down to the floor in front -----
-  const BX = bx0 - 6, BY = by0, BW2 = bx1 + 30 - BX, BH2 = by1 + BFACE + 2 - BY, bimg = new ImageData(BW2, BH2), bd = bimg.data;
+  // ----- the bed is a picture of its own (toys.js draws it over the cars, it fades away when you come under it): the wooden frame with four posts, the
+  // headboard at the wall, the blue duvet with stars and quilting and its folds, the white sheet and the two pillows at the head, the teddy; its
+  // sides hang down to the floor in the west and the south, with a gate where the way goes in and one where it comes out (dark, a rim of yellow
+  // and black tape: this is the way) -----
+  const BX = bx0 - 18, BY = by0, BW2 = bx1 + 30 - BX, BH2 = by1 + BFACE + 2 - BY, bimg = new ImageData(BW2, BH2), bd = bimg.data;
   const bset = (x, y, c) => { x = Math.round(x) - BX; y = Math.round(y) - BY; if (x < 0 || y < 0 || x >= BW2 || y >= BH2) return; const q = (y * BW2 + x) * 4; bd[q] = c[0]; bd[q + 1] = c[1]; bd[q + 2] = c[2]; bd[q + 3] = 255; };
   const bdk = (x, y, k) => { x = Math.round(x) - BX; y = Math.round(y) - BY; if (x < 0 || y < 0 || x >= BW2 || y >= BH2) return; const q = (y * BW2 + x) * 4; if (!bd[q + 3]) return; bd[q] *= k; bd[q + 1] *= k; bd[q + 2] *= k; };
-  const folds = def.folds, sheetX = def.sheet;
+  const sheetX = def.sheet, hazard = (x, y) => ((x + y) % 10 + 10) % 10 < 5 ? K.haz : K.hazD;
   // (a plain function per band of rows: it gets fast after the first calls, a loop inside the generator would stay slow on the first build)
   const bedRows = (ya, yb) => { for (let y = ya; y < yb; y++) for (let x = bx0; x < bx1; x++) {
-    const j = y * MW + x, e = Math.min(x - bx0, bx1 - 1 - x, y - by0, by1 - 1 - y), road = dist[j] < HALF;
+    const e = Math.min(x - bx0, bx1 - 1 - x, y - by0, by1 - 1 - y);
     let c;
     if (e < 7) c = e < 1 ? K.frameD : e < 3 ? K.frameL : e < 6 ? K.frame : K.frameD; // the wooden frame round the mattress
     else if (x >= sheetX) {
@@ -359,31 +275,28 @@ export function* paintToys(S) {
       else if (Math.hypot(sdx, sdy) < 6 && Math.hypot(sdx - 3, sdy - 2) > 4.5) c = K.moon;
       if (sheetX - x < 18) c = sheetX - x < 4 ? K.duvD : (sheetX - x) % 6 < 1 ? K.duvS : K.duvL; // the folded-back top of the duvet
       if (e < 15) c = shade(c, .78 + .22 * (e - 7) / 8); // the duvet rolls over the edge of the mattress
-      if (road) {
-        // the soft way over the duvet: lighter, stitched along both edges
-        c = mixC(c, K.path, .62);
-        if (dist[j] > HALF - 2) c = K.duvD; else if (Math.abs(dist[j] - (HALF - 5)) < .7 && (near[j] >> 1) % 3 < 2) c = K.stitch;
-      }
     }
     // the pillows: big, white, puffy (a seam round them, a dent in the middle, a pink border)
     for (const p of def.pillows) if (inR(p, x, y)) {
       const pe = Math.min(x - p[0], p[2] - 1 - x, y - p[1], p[3] - 1 - y), uu = (x - p[0]) / (p[2] - p[0]) - .5, vv = (y - p[1]) / (p[3] - p[1]) - .5, puff = uu * uu + vv * vv;
-      // puffy: bright in the middle, rounder and darker towards its seams, a light top left, a dent where the cars run
+      // puffy: bright in the middle, rounder and darker towards its seams, a light top left, a dent in the middle
       const pk = .8 + .2 * Math.min(1, (pe - 5) / 24);
       c = pe < 1 ? K.pilD : pe < 3 ? K.pilS : pe < 6 ? K.pilP : uu + vv < -.66 && pe > 9 ? K.pilL : shade(puff < .015 ? K.pil1 : K.pil, pk);
-      if (road && pe >= 7 && dist[j] < HALF && Math.abs(dist[j] - (HALF - 5)) < .7 && (near[j] >> 1) % 3 < 2) c = K.pilS;
     }
     bset(x, y, c);
   } };
   for (let y = by0; y < by1; y += 40) { bedRows(y, Math.min(by1, y + 40)); yield; }
-  // the folds on the way are little hills: a bright crest and a shadow behind it
-  for (const fx of folds) for (let y = by0 + 7; y < by1 - 7; y++) for (let dx = -7; dx <= 7; dx++) {
-    const x = fx + dx + Math.round(Math.sin(y / 30) * 5), dd = dist[y * MW + x]; if (dd > HALF + 16 || x >= sheetX - 18) continue;
-    const fade = clamp((HALF + 16 - dd) / 16, 0, 1);
-    bdk(x, y, 1 + (dx < -3 ? .1 : dx < 0 ? .22 : dx < 3 ? -.24 : -.1) * fade);
-  }
-  // the side of the bed hangs down to the floor in front (the duvet over it, in folds), the shadow of the pillows and the teddy
+  // the sides of the bed hang down to the floor in the south and the west (the duvet over them, in folds)
   for (let y = by1; y < by1 + BFACE; y++) for (let x = bx0; x < bx1; x++) bset(x, y, y - by1 > BFACE - 3 ? K.faceD : x >= sheetX ? (y - by1 < 3 ? K.frameD : K.frame) : Math.sin((x + (y - by1) * .4) / 7) > .55 ? K.faceL : y - by1 < 2 ? K.duvD : K.face);
+  for (let y = by0; y < by1 + BFACE; y++) for (let x = bx0 - 14; x < bx0; x++) bset(x, y, x < bx0 - 11 ? K.faceD : Math.sin((y + (bx0 - x) * .4) / 7) > .55 ? K.faceL : bx0 - x < 3 ? K.duvD : K.face);
+  // the two gates: black inside, a rim of yellow and black tape
+  const gate = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) bset(x, y, [10, 8, 14]); };
+  const GW = HALF + 3;
+  gate(bx0 - 14, inY - GW, bx0 + 7, inY + GW); gate(outX - GW, by1 - 7, outX + GW, by1 + BFACE);
+  for (let q = -GW - 6; q < GW + 6; q++) for (let k = 0; k < 6; k++) {
+    if (Math.abs(q + .5) > GW) { for (let a = -14; a < 13; a++) bset(bx0 + a, inY + q, hazard(bx0 + a, inY + q)); for (let a = -13; a < BFACE; a++) bset(outX + q, by1 + a, hazard(outX + q, by1 + a)); }
+    bset(bx0 + 7 + k, inY + q, hazard(k, inY + q)); bset(outX + q, by1 - 8 - k, hazard(outX + q, k));
+  }
   for (const p of def.pillows) for (let y = p[1] + 3; y < p[3] + 5; y++) for (let x = p[0] + 4; x < p[2] + 5; x++) if (!inR(p, x, y)) bdk(x, y, .78);
   // the headboard at the wall: a tall wooden board with round posts at its ends; posts at the foot too
   for (let y = by0 - 2; y < by1 + BFACE; y++) for (let x = bx1; x < bx1 + 26; x++) {
@@ -392,7 +305,7 @@ export function* paintToys(S) {
   }
   const knob = (cx, cy, rr) => { for (let dy = -rr; dy <= rr; dy++) for (let dx = -rr; dx <= rr; dx++) { const dd = Math.hypot(dx, dy); if (dd <= rr) bset(cx + dx, cy + dy, dd > rr - 1.2 ? K.frameD : dx + dy < -rr * .5 ? K.frameL : K.post); } };
   for (const [kx, ky, kr] of [[bx1 + 13, by0 + 10, 12], [bx1 + 13, by1 + 2, 12], [bx0 + 4, by0 + 6, 8], [bx0 + 4, by1 + 2, 8]]) knob(kx, ky, kr);
-  // the teddy (solid for the cars up on the bed)
+  // the teddy
   const [tdx, tdy] = def.teddy, TB_ = hex('#a8743c'), TBL = hex('#c8945a'), TBD = hex('#7a4e22'), TBM = hex('#e8c89a');
   for (let dy = -26; dy <= 34; dy++) for (let dx = -30; dx <= 34; dx++) if (Math.hypot(dx - 8, (dy - 10) * 1.2) < 28) bdk(tdx + dx, tdy + dy, .8);
   const blob = (cx, cy, rr, c0, c1, c2) => { for (let dy = -rr; dy <= rr; dy++) for (let dx = -rr; dx <= rr; dx++) { const dd = Math.hypot(dx, dy); if (dd > rr) continue; bset(cx + dx, cy + dy, dd > rr - 1.3 ? c2 : dx + dy < -rr * .4 ? c1 : c0); } };
@@ -404,101 +317,10 @@ export function* paintToys(S) {
   for (const s of [-1, 1]) { bset(tdx + s * 6, tdy - 13, [26, 18, 12]); bset(tdx + s * 6, tdy - 14, [26, 18, 12]); bset(tdx + s * 6 - 1, tdy - 14, [255, 255, 255]); }
   bset(tdx, tdy - 8, [40, 26, 16]); bset(tdx + 1, tdy - 8, [40, 26, 16]); bset(tdx - 12, tdy - 21, TBM); bset(tdx + 12, tdy - 21, TBM);
   for (let k = -4; k <= 4; k++) { bset(tdx + k, tdy + 1, k % 2 ? COLS[0][0] : COLS[0][2]); bset(tdx + k, tdy + 2, COLS[0][1]); }
-  walls.push({ x: tdx, y: tdy - 9, r: 15, up: true }, { x: tdx, y: tdy + 12, r: 19, up: true }, { x: tdx - 20, y: tdy + 5, r: 7, up: true }, { x: tdx + 20, y: tdy + 5, r: 7, up: true });
   const bedImg = mk(BW2, BH2); bedImg.getContext('2d').putImageData(bimg, 0, 0);
 
   yield;
-  // ----- the desk: crayons along the road, the eraser on it, the open paint box, the pencil cup, exercise books, notes, the desk lamp (its light
-  // falls on the table), a mug, the star projector; on the second table a pencil case and crayons between the two lanes -----
-  for (const [x0, y0, len, ci] of def.crayons) {
-    const P = COLS[ci % 4];
-    shadowRect(x0, y0 - 4, len, 9, 2, 3, .78);
-    for (let x = x0; x < x0 + len; x++) for (let dy = -4; dy <= 4; dy++) {
-      const q = x - x0, tip = len - q, ad = Math.abs(dy);
-      if (tip < 10 && ad > tip * .45) continue;
-      px(x, y0 + dy, tip < 3 ? P[1] : tip < 10 ? K.wood2 : q < 5 || (q > 10 && q < len - 16) ? (ad === 4 ? P[1] : dy < 0 ? P[2] : P[0]) : (ad === 4 ? K.dark : K.hull));
-    }
-    for (let x = x0 + 4; x < x0 + len - 2; x += 7) walls.push({ x, y: y0, r: 5 });
-  }
-  { const [ex, ey, ew, eh] = def.eraser; shadowRect(ex, ey, ew, eh, 3, 4);
-    for (let y = ey; y < ey + eh; y++) for (let x = ex; x < ex + ew; x++) { const e = Math.min(x - ex, ex + ew - 1 - x, y - ey, ey + eh - 1 - y); px(x, y, e < 1 ? hex('#7a3a4a') : x - ex < ew * .45 ? (e < 2 ? hex('#ff9ab0') : hex('#f47a96')) : (e < 2 ? hex('#7ab0ff') : hex('#4a86e8'))); }
-    for (let x = ex + 5; x < ex + ew - 2; x += 7) walls.push({ x, y: ey + eh / 2, r: 6 }); }
-  { const [qx, qy, bw, bh] = def.paintbox; shadowRect(qx, qy, bw, bh, 3, 3);
-    for (let y = qy; y < qy + bh; y++) for (let x = qx; x < qx + bw; x++) {
-      const e = Math.min(x - qx, qx + bw - 1 - x, y - qy, qy + bh - 1 - y), cell = (bw - 6) / 6, q = (x - qx - 3) / cell | 0, inPan = e >= 3 && (x - qx - 3) % cell > 1.5;
-      px(x, y, e < 1 ? K.dark : e < 3 ? hex('#3a5aa8') : inPan ? [COLS[0][0], COLS[3][0], COLS[1][0], COLS[2][0], hex('#8a4ad0'), hex('#f08a2a')][q % 6] : hex('#e8e8ee'));
-    }
-    for (let x = qx + 5; x < qx + bw - 2; x += 7) walls.push({ x, y: qy + bh / 2, r: 6 });
-    for (let k = 0; k < 34; k++) px(qx + 8 + k, qy - 4 + k * .08, k < 6 ? COLS[1][0] : k < 9 ? K.hullD : hex('#c84a2a')); } // a brush across it, dipped in blue
-  for (const [nx, ny, nw, nh, ci] of def.hefte) {
-    const P = COLS[ci % 4];
-    shadowRect(nx, ny, nw, nh, 2, 3, .82);
-    for (let y = ny; y < ny + nh; y++) for (let x = nx; x < nx + nw; x++) { const e = Math.min(x - nx, nx + nw - 1 - x, y - ny, ny + nh - 1 - y); px(x, y, e < 1 ? P[1] : x - nx < 4 ? shade(P[0], .8) : Math.abs(y - ny - nh * .3) < 5 && x - nx > nw * .25 && x - nx < nw * .75 ? K.paper : P[0]); }
-  }
-  { const [nx, ny, nw, nh] = def.openBook; shadowRect(nx, ny, nw, nh, 2, 3, .82); // an open exercise book with a drawing of a car
-    for (let y = ny; y < ny + nh; y++) for (let x = nx; x < nx + nw; x++) px(x, y, Math.abs(x - nx - nw / 2) < 1 ? K.paperE : x === nx || x === nx + nw - 1 || y === ny + nh - 1 ? K.paperE : (y - ny) % 6 === 0 ? K.paperL : K.paper);
-    for (let k = 0; k < 24; k++) { px(nx + nw / 2 + 8 + k, ny + 26, COLS[0][0]); if (k < 14) px(nx + nw / 2 + 13 + k, ny + 19, COLS[0][0]); }
-    disc(nx + nw / 2 + 13, ny + 29, 3, dd => dd > 2 ? K.ink : null); disc(nx + nw / 2 + 27, ny + 29, 3, dd => dd > 2 ? K.ink : null); }
-  for (const [nx, ny, ci] of def.notes) for (let y = ny; y < ny + 16; y++) for (let x = nx; x < nx + 16; x++) px(x, y, y - ny < 3 ? shade(COLS[ci][2], .92) : (y - ny) % 4 === 0 && x - nx > 2 && x - nx < 13 ? shade(COLS[ci][2], .8) : COLS[ci][2]);
-  { const [cx, cy] = def.cup; shadowDisc(cx, cy, 12, 4, 5);
-    disc(cx, cy, 12, dd => dd > 10.8 ? K.dark : dd > 9 ? hex('#e84a8a') : hex('#3a2430'), setT);
-    for (const [ax, ay, ci] of [[-4, -3, 0], [3, -5, 1], [5, 3, 2], [-3, 5, 3], [0, 0, 1]]) for (let k = 0; k < 5; k++) setT(cx + ax + k * .5, cy + ay - k, k < 3 ? COLS[ci][0] : K.wood2);
-    walls.push({ x: cx, y: cy, r: 12 }); block(cx, cy, 15); }
-  { const [cx, cy] = def.mug; shadowDisc(cx, cy, 11, 4, 5);
-    disc(cx, cy, 11, dd => dd > 10 ? K.dark : dd > 8 ? hex('#f4f4f0') : hex('#6a3a1e'), setT);
-    for (let k = -4; k <= 4; k++) { setT(cx + 12 + Math.abs(k) * -.3 + 2, cy + k, K.dark); setT(cx + 13, cy + k, hex('#f4f4f0')); }
-    walls.push({ x: cx, y: cy, r: 11 }); }
-  { const [qx, qy] = def.projector; shadowDisc(qx, qy, 13, 4, 5);
-    disc(qx, qy, 13, (dd, dx, dy) => dd > 12 ? K.dark : hash(dx + 20, dy + 20, 51) < .1 ? hex('#ffe9a0') : dx + dy < -8 ? hex('#3a4aa0') : hex('#24306e'), setT);
-    walls.push({ x: qx, y: qy, r: 13 }); }
-  { const [lx, ly] = def.lamp, [hx, hy] = def.lampHead; // the desk lamp: its foot, the arm, the shade, a pool of warm light on the table
-    for (let dy = -60; dy <= 60; dy++) for (let dx = -80; dx <= 80; dx++) { const e = (dx / 80) ** 2 + (dy / 50) ** 2; if (e < 1 && kind[(hy + 30 + dy) * MW + hx + dx] === KD.DESK) { const q = ((hy + 30 + dy) * MW + hx + dx) * 4, k = .22 * (1 - e); S.d[q] = Math.min(255, S.d[q] + 60 * k); S.d[q + 1] = Math.min(255, S.d[q + 1] + 50 * k); S.d[q + 2] = Math.min(255, S.d[q + 2] + 20 * k); } }
-    shadowDisc(lx, ly, 14, 4, 5);
-    disc(lx, ly, 14, (dd, dx, dy) => dd > 13 ? K.dark : dx + dy < -6 ? hex('#5a9ae8') : hex('#3a72c8'), setT);
-    const steps = Math.hypot(hx - lx, hy - ly); for (let k = 0; k < steps; k++) { const f = k / steps, x = lx + (hx - lx) * f, y = ly + (hy - ly) * f - Math.sin(f * Math.PI) * 18; setT(x, y, K.dark); setT(x + 1, y, hex('#9aa0aa')); setT(x, y + 1, K.dark); }
-    for (let dy = -11; dy <= 11; dy++) for (let dx = -12; dx <= 12; dx++) { const dd = Math.hypot(dx, dy * 1.2); if (dd <= 12) setT(hx + dx, hy + dy, dd > 11 ? K.dark : dd < 5 ? hex('#fff6c8') : hex('#3a72c8')); }
-    walls.push({ x: lx, y: ly, r: 14 }); block(lx, ly, 17); }
-  { const [pcx, pcy, pw, ph] = def.divider; shadowRect(pcx, pcy, pw, ph, 3, 4); // a pencil case with a zip between the two lanes of the second table (the crayons go on from it)
-    for (let y = pcy; y < pcy + ph; y++) for (let x = pcx; x < pcx + pw; x++) { const e = Math.min(x - pcx, pcx + pw - 1 - x, y - pcy, pcy + ph - 1 - y); setT(x, y, e < 1 ? K.dark : Math.abs(y - pcy - ph / 2) < 1 ? (x % 3 ? hex('#c8c8d0') : K.dark) : e < 3 ? hex('#f08a2a') : hex('#e86a1a')); }
-    wallsRect(pcx, pcy, pw, ph, 7); }
-  { const [cx0, cy0, cx1, cy1] = def.chair; // the desk chair in front of the tables: a red cushion on a wooden seat, the backrest on the far side
-    shadowRect(cx0, cy0, cx1 - cx0, cy1 - cy0 + 8, 7, 9, .6);
-    for (let y = cy0; y < cy1; y++) for (let x = cx0; x < cx1; x++) {
-      const e = Math.min(x - cx0, cx1 - 1 - x, y - cy0, cy1 - 1 - y), back = x - cx0 < 14, cu = x - cx0 > 18 && e > 5;
-      setT(x, y, e < 1 ? K.woodFD : back ? ((y - cy0) % 16 < 3 ? K.woodFD : x - cx0 < 3 ? K.woodF : K.wood2) : cu ? ((x + y) % 11 === 0 ? hex('#b83a3a') : (x - cx0 - 18) + (y - cy0) < 22 ? hex('#e86a6a') : hex('#d84a4a')) : K.woodF);
-    }
-    for (let y = cy1; y < cy1 + 8; y++) for (let x = cx0; x < cx1; x++) setT(x, y, y - cy1 > 6 ? K.woodFD : (x - cx0) % 70 < 10 ? K.leg : K.woodF);
-    wallsRect(cx0, cy0, cx1 - cx0, cy1 - cy0 + 6, 8); }
-  // the edges of the desk tables are solid for the cars on the floor (they cannot drive under the desk), not at the stairs and the marble run
-  const fur = (x, y, skip) => { if (!skip(x, y)) walls.push({ x, y, r: 6, down: true }); };
-  const atStairs = (x, y) => Math.abs(x - sx) < U.half + 4 && Math.abs(y - sy1) < 12;
-  const atTower = (x, y) => Math.hypot(x - def.tower[0], y - def.tower[1]) < def.tower[2] + 10;
-  for (const q of [TA, TB]) {
-    for (let x = q[0]; x <= q[2]; x += 8) { fur(x, q[1] - 3, atStairs); fur(x, q[3] + FACE - 4, atTower); }
-    for (let y = q[1]; y <= q[3] + FACE; y += 8) { fur(q[0] - 4, y, atTower); fur(q[2] + 4, y, () => false); }
-  }
-  // the sides of the ramp of books and of the staircase (the cars on the floor drive round them, not under them)
-  for (let i = (RT.rampA + RT.rampB) >> 1; i <= RT.rampB; i += 3) for (const sg of [-1, 1]) walls.push({ x: path[i].x + nrm[i].x * sg * (HALF + 4), y: path[i].y + nrm[i].y * sg * (HALF + 4), r: 5, down: true });
-  for (let y = sy0; y <= sy1; y += 6) for (const s of [-1, 1]) walls.push({ x: sx + s * (U.half + 5), y, r: 5, down: true });
-
-  yield;
-  // ----- the marble run: a round wooden tower with a colourful spiral track, the funnel at the desk, the way out at the bottom (all above the
-  // cars: the cars inside are drawn over it, see toys.js) -----
-  const [tx, ty, tr] = def.tower, RC = [COLS[0], COLS[2], COLS[1], COLS[3]];
-  shadowDisc(tx, ty, tr + 2, 9, 11, .58);
-  for (let dy = -tr - 2; dy <= tr + 2; dy++) for (let dx = -tr - 2; dx <= tr + 2; dx++) {
-    const dd = Math.hypot(dx, dy); if (dd > tr + 1) continue;
-    const a = (Math.atan2(dy, dx) + TAU) % TAU, pitch = (tr - 12) / 2.4, u = (tr - 4 - dd) / pitch + a / TAU, k = u - Math.floor(u), ring = Math.floor(u) & 3;
-    let c = dd > tr - .5 ? K.woodFD : dd > tr - 4 ? K.woodF : dd < 8 ? (dd < 6 ? K.wood2 : K.woodFD) : K.wood1;
-    if (dd >= 8 && dd <= tr - 4) c = k < .5 ? (k < .08 || k > .42 ? RC[ring][1] : RC[ring][0]) : k < .56 ? K.woodFD : K.wood1;
-    setT(tx + dx, ty + dy, c);
-  }
-  for (let y = ty - HALF - 4; y <= ty + HALF + 4; y++) for (let x = tx + tr - 6; x < TB[0] + 4; x++) { const ao = Math.abs(y - ty); setT(x, y, ao > HALF + 2 ? K.dark : ao > HALF - 1 ? COLS[0][1] : ((x + y) >> 2) & 1 ? COLS[0][0] : COLS[0][2]); }
-  for (let y = ty - 14; y <= ty + 14; y++) for (let x = tx - tr - 2; x < tx - tr + 6; x++) setT(x, y, Math.abs(y - ty) > 12 ? K.dark : hex('#2a1a10'));
-  for (let a = 0; a < TAU; a += .2) walls.push({ x: tx + Math.cos(a) * (tr + 3), y: ty + Math.sin(a) * (tr + 3), r: 5, down: true });
-
-  yield;
-  // ----- the floor: the wall of building blocks across the room (nobody cuts through the middle), the town of blocks on its baseplate (houses,
+  // ----- the floor: the walls of building blocks across the room (nobody cuts through the middle), the big toys in front of the bed, the town of blocks on its baseplate (houses,
   // towers, the castle), the doll's house and the toy box on the rug, the bookshelf, the window, the door, the drawings, the night light, the
   // dock of the robot vacuum, the sign at the fork -----
   const brick = (x0, y0, w, h, c, studs, top) => {
@@ -506,14 +328,16 @@ export function* paintToys(S) {
     for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) { const ex = x - x0, ey = y - y0, e = Math.min(ex, w - 1 - ex, ey, h - 1 - ey); put(x, y, e < 1 ? shade(c, .45) : ex < 2 || ey < 2 ? shade(c, 1.22) : ex > w - 3 || ey > h - 3 ? shade(c, .78) : c); }
     if (studs) for (let qy = y0 + 5; qy < y0 + h - 3; qy += 10) for (let qx = x0 + 5; qx < x0 + w - 3; qx += 10) for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (dx * dx + dy * dy <= 8) put(qx + dx, qy + dy, dx + dy < -1 ? shade(c, 1.3) : dx + dy > 1 ? shade(c, .72) : c);
   };
-  { const [wx0, wx1, wy] = def.blockWall;
-    for (let x = wx0, k = 0; x < wx1; x += 20, k++) {
-      const c = BLOCKS[(hash(k, 7, sd) * BLOCKS.length) | 0], studs = hash(k, 8, sd) < .5, w = Math.min(20, wx1 - x);
-      shadowRect(x, wy - 9, w, 18, 4, 6, .66); brick(x, wy - 9, w, 18, c, studs, false);
-      if (hash(k, 9, sd) < .35) { const c2 = BLOCKS[(hash(k, 10, sd) * BLOCKS.length) | 0]; brick(x + 1, wy - 21, Math.min(18, w - 1), 16, c2, !studs, true); }
-      for (let q = 0; q < w; q += 8) walls.push({ x: x + q + 4, y: wy, r: 10 });
+  def.blockWalls.forEach(([wx0, wy0, wx1, wy1], n) => {
+    const across = wx1 - wx0 > wy1 - wy0, len = across ? wx1 - wx0 : wy1 - wy0;
+    for (let q = 0, k = n * 60; q < len; q += 20, k++) {
+      const c = BLOCKS[(hash(k, 7, sd) * BLOCKS.length) | 0], studs = hash(k, 8, sd) < .5, w = Math.min(20, len - q), x = across ? wx0 + q : wx0 - 9, y = across ? wy0 - 9 : wy0 + q, bw = across ? w : 18, bh = across ? 18 : w;
+      shadowRect(x, y, bw, bh, 4, 6, .66); brick(x, y, bw, bh, c, studs, false);
+      if (hash(k, 9, sd) < .35) { const c2 = BLOCKS[(hash(k, 10, sd) * BLOCKS.length) | 0]; brick(x + 1, y - 12, Math.min(18, bw - 1), 16, c2, !studs, true); }
+      for (let a = 0; a < w; a += 8) walls.push(across ? { x: x + a + 4, y: wy0, r: 10 } : { x: wx0, y: y + a + 4, r: 10 });
     }
-  }
+  });
+  bigToys({ px, dk, setT, shadowRect, shadowDisc, disc, wallsRect, walls, block, brick }, def);
   // the houses of the town: walls of bricks with studs on top, windows on the front (south) face, a flat roof of plates; each one solid
   for (const [qx, qy, w, h, ci] of def.city.houses) {
     const col = BLOCKS[ci % BLOCKS.length];
@@ -565,24 +389,21 @@ export function* paintToys(S) {
     for (let y = qy - 24; y <= qy + 24; y++) for (let x = qx - 12; x <= qx + 12; x++) { const e = Math.min(x - qx + 12, qx + 12 - x, y - qy + 24, qy + 24 - y); px(x, y, e < 1 ? K.dark : e < 3 ? K.hullD : x > qx + 7 && Math.abs(y - qy) < 7 ? hex('#c8a83a') : K.hull); }
     shadowRect(qx - 12, qy - 24, 25, 49, 3, 4, .76);
     walls.push({ x: qx - 4, y: qy - 14, r: 9 }, { x: qx - 4, y: qy, r: 9 }, { x: qx - 4, y: qy + 14, r: 9 }); }
-  { const [qx, qy] = def.sign; // the sign at the fork: a post, a board with a pillow and an arrow straight on, a board with a moon and an arrow down
-    shadowRect(qx - 2, qy, 5, 26, 3, 3, .7);
-    for (let y = qy - 24; y < qy + 26; y++) { setT(qx, y, K.woodFD); setT(qx + 1, y, K.woodF); }
-    const board = (y0, col, icon, dir) => {
-      for (let y = y0; y < y0 + 18; y++) for (let x = qx - 22; x < qx + 24; x++) { const e = Math.min(x - qx + 22, qx + 23 - x, y - y0, y0 + 17 - y); setT(x, y, e < 1 ? K.ink : e < 2 ? shade(col, 1.25) : col); }
-      icon(qx - 14, y0 + 9);
-      for (let k = 0; k < 14; k++) for (let o = -1; o <= 1; o++) setT(qx + 2 + (dir ? k * .7 : k) , y0 + 9 + o + (dir ? k * .7 : 0), K.pilL);
-      for (let k = 0; k < 6; k++) for (let o = -k; o <= k; o++) setT(dir ? qx + 16 - k + o * .5 : qx + 22 - k, (dir ? y0 + 18 - k - o * .5 : y0 + 9 + o), K.pilL);
-    };
-    board(qy - 24, hex('#3a78c8'), (cx, cy) => { for (let y = -4; y <= 4; y++) for (let x = -7; x <= 7; x++) setT(cx + x, cy + y, Math.abs(y) === 4 || Math.abs(x) === 7 ? K.pilS : K.pilL); }, 0);
-    board(qy - 2, hex('#3a2a5a'), (cx, cy) => { for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) if (x * x + y * y <= 36 && (x - 3) ** 2 + (y - 2) ** 2 > 20) setT(cx + x, cy + y, hex('#ffe58a')); }, 1);
-    walls.push({ x: qx, y: qy + 20, r: 4 }); }
+  { const [qx, qy] = def.sign; // the sign before the bed: a post, a board with a bed, a car under it and an arrow
+    shadowRect(qx - 2, qy, 5, 20, 3, 3, .7);
+    for (let y = qy - 4; y < qy + 20; y++) { setT(qx, y, K.woodFD); setT(qx + 1, y, K.woodF); }
+    const at = (x, y, w, h, c) => { for (let b = 0; b < h; b++) for (let a = 0; a < w; a++) setT(qx - 30 + x + a, qy - 34 + y + b, c); }, W = K.pilL, B = hex('#2a5aa8');
+    at(0, 0, 62, 34, K.ink); at(1, 1, 60, 32, W); at(3, 3, 56, 28, B);
+    at(7, 6, 3, 21, W); at(34, 10, 3, 17, W); at(10, 12, 24, 3, W); at(11, 8, 7, 4, W); at(18, 9, 16, 3, hex('#8fc0ff')); // the bed from the side
+    at(14, 21, 13, 4, K.haz); at(17, 18, 7, 3, K.haz); at(15, 25, 3, 2, K.ink); at(23, 25, 3, 2, K.ink); // the car under it
+    at(41, 17, 9, 3, W); for (let k = 0; k < 6; k++) at(50 + k, 18 - (5 - k), 1, 2 * (5 - k) + 1, W);
+    walls.push({ x: qx, y: qy + 16, r: 4 }); }
 
   yield;
   // ----- little things on the floor: the tubs of plasticine at their patches (solid), a ball, the rubber duck, socks, puzzle pieces -----
   for (const [qx, qy, , ci] of def.knete) {
     const a = Math.atan2(qy - path[nearestIdx(path, qx, qy)].y, qx - path[nearestIdx(path, qx, qy)].x), ox = qx + Math.cos(a) * 26, oy = qy + Math.sin(a) * 26, P = COLS[ci];
-    if (kind[Math.round(oy) * MW + Math.round(ox)] !== KD.CITY && kind[Math.round(oy) * MW + Math.round(ox)] !== KD.RUG) continue;
+    if (kind[Math.round(oy) * MW + Math.round(ox)] === KD.BED) continue;
     shadowDisc(ox, oy, 9, 3, 4);
     disc(ox, oy, 9, (dd, dx, dy) => dd > 8 ? K.dark : dd > 6.5 ? K.hull : vnoise(dx / 2 + ox, dy / 2, 52) > .6 ? P[2] : P[0]);
     walls.push({ x: ox, y: oy, r: 9 });
@@ -602,42 +423,139 @@ export function* paintToys(S) {
   }
 
   yield;
-  // ----- the toy car wash in its bay: a plastic floor with slits, yellow posts and a red beam over it; the brushes turn (see toys.js) -----
-  const W = def.bay, wpts = RT.ways[1].P, wm = wpts[wpts.length >> 1], wq = wpts[Math.min(wpts.length - 1, (wpts.length >> 1) + 2)], wtg = { x: wq.x - wm.x, y: wq.y - wm.y }, wl = Math.hypot(wtg.x, wtg.y) || 1;
+  // ----- the toy car wash in its bay: foam lies along both sides, blue posts, a blue and white portal (the brushes turn, see toys.js), its big sign -----
+  const W = def.bay, wpts = RT.ways[0].P, wm = wpts[wpts.length >> 1], wq = wpts[Math.min(wpts.length - 1, (wpts.length >> 1) + 2)], wtg = { x: wq.x - wm.x, y: wq.y - wm.y }, wl = Math.hypot(wtg.x, wtg.y) || 1;
   wtg.x /= wl; wtg.y /= wl; const wnm = { x: -wtg.y, y: wtg.x };
   for (let y = Math.floor(wm.y - 40); y <= wm.y + 40; y++) for (let x = Math.floor(wm.x - 40); x <= wm.x + 40; x++) {
     const a = (x + .5 - wm.x) * wtg.x + (y + .5 - wm.y) * wtg.y, c = (x + .5 - wm.x) * wnm.x + (y + .5 - wm.y) * wnm.y, j = y * MW + x;
-    if (RT.wayM[j] === WAY.BAY && Math.abs(a) < 16) { washMask[j] = 1; set(j, Math.floor(a + 20) % 4 === 0 ? K.bayS : (x + y) % 2 ? hex('#c8e4f8') : hex('#d8ecfa')); }
-    if (Math.abs(a) < 3 && Math.abs(c) <= W.half + 9) setT(x, y, Math.abs(a) > 2 ? hex('#a82a2a') : ((Math.floor(c + 100) >> 2) & 1) ? hex('#ffffff') : hex('#e84a4a'));
-    if (Math.abs(c) > W.half + 2 && Math.abs(c) <= W.half + 9 && Math.abs(a) < 6) setT(x, y, Math.abs(c) > W.half + 7 || Math.abs(a) > 4.5 ? hex('#b8920e') : hex('#f2cc30'));
+    if (RT.wayM[j] === WAY.BAY && Math.abs(a) < 26) { washMask[j] = 1; const foam = Math.abs(c) - W.half + 4 + 6 * vnoise(x * .16, y * .16, 165); if (foam > 0) set(j, foam < 1.2 ? hex('#a8cfe8') : vnoise(x * .5, y * .5, 166) > .6 ? hex('#dff0fb') : [255, 255, 255]); }
+    if (Math.abs(a) < 3 && Math.abs(c) <= W.half + 9) setT(x, y, Math.abs(a) > 2 ? hex('#1b4a9a') : ((Math.floor(c + 100) >> 2) & 1) ? hex('#ffffff') : hex('#3c9ae8'));
+    if (Math.abs(c) > W.half + 2 && Math.abs(c) <= W.half + 9 && Math.abs(a) < 6) setT(x, y, Math.abs(c) > W.half + 7 || Math.abs(a) > 4.5 ? hex('#1b4a9a') : hex('#5ab4f4'));
   }
+  washBoard(setT, dk, def.washBoard);
   for (const s of [-1, 1]) for (let q = -4; q <= 4; q += 4) walls.push({ x: wm.x + wnm.x * s * (W.half + 6) + wtg.x * q, y: wm.y + wnm.y * s * (W.half + 6) + wtg.y * q, r: 4 });
 
   yield;
-  // ----- the bed: its frame is solid for the cars on the floor (they cannot drive under it), except where the way goes under it; the walls
-  // of the room are solid for everybody -----
-  const ramp = (x, y) => { const q = near[Math.round(y) * MW + Math.round(x)]; return dist[Math.round(y) * MW + Math.round(x)] < HALF + 10 && q >= RT.rampA - 6 && q <= RT.rampB + 6; };
-  const way = (x, y) => RT.wayM[clamp(Math.round(y), 0, MH - 1) * MW + clamp(Math.round(x), 0, MW - 1)] === WAY.UNDER;
-  const bfur = (x, y) => { if (!ramp(x, y) && !way(x, y)) walls.push({ x, y, r: 6, down: true }); };
-  for (let x = bx0; x <= bx1; x += 8) bfur(x, by1 + BFACE - 6);
-  for (let y = by0 + 30; y <= by1 + BFACE; y += 8) bfur(bx0 - 3, y);
+  // ----- the bed: its frame is solid except where the way goes in and out; the walls of the room are solid -----
+  for (let x = bx0; x <= bx1; x += 8) if (Math.abs(x - outX) > HALF + 14) walls.push({ x, y: by1 + BFACE - 6, r: 6 });
+  for (let y = by0; y <= by1 + BFACE; y += 8) if (Math.abs(y - inY) > HALF + 14) walls.push({ x: bx0 - 4, y, r: 6 });
+  for (let y = by0; y <= by1 + BFACE; y += 8) walls.push({ x: bx1 + 6, y, r: 6 });
   for (let x = 24; x <= MW - 24; x += 8) walls.push({ x, y: 14, r: 6 }, { x, y: MH - 14, r: 6 });
   for (let y = 24; y <= MH - 24; y += 8) walls.push({ x: 14, y, r: 6 }, { x: MW - 14, y, r: 6 });
-  walls.push(...[by0 + 10, by0 + 40, by0 + 80, by1 - 80, by1 - 40, by1 - 10].map(y => ({ x: bx1 + 6, y, r: 6, up: true }))); // the headboard
 
-  // the jumps: the folds of the duvet are little hills (only up on the bed), the pillow throws the cars over the gap onto the desk
-  const ix = p => nearestIdx(path, p[0], p[1]);
-  const jumps = folds.map(fx => { const i = ix([fx, by0 + 104]); return { x: path[i].x, y: path[i].y, tx: tan[i].x, ty: tan[i].y, lo: -HALF - 4, hi: HALF + 4, vz: 52, soft: true, lvl: 1, fold: true }; });
-  const [jx, jy] = def.lip, ltg = tan[RT.lipI];
-  jumps.push({ x: jx, y: jy, tx: ltg.x, ty: ltg.y, lo: -HALF - 6, hi: HALF + 6, vz: 205, lvl: 1, pillow: true });
-  // the stairs push back a little (you climb)
-  const pushes = [{ rect: [sx - U.half, sy0, sx + U.half, sy1], fx: 0, fy: -70 }];
-  return { jumps, pushes, alt: RT.alt, kind, upM: RT.upM, hM: RT.hM, wayM: RT.wayM, wayD: RT.wayD, bedT: RT.bedT, ways: RT.ways, rampA: RT.rampA, rampB: RT.rampB, lipI: RT.lipI, t0: RT.t0, t1: RT.t1,
-    bed: def.bed, bedImg, bedAt: [BX, BY], desk: def.desk, stairs: U.stairs, underLights: U.lights, monster: U.monster, slats: U.slats,
-    cross, train: def.train, station: def.station, tower: def.tower, robot: def.robot, domino: def.domino, marble: def.marble, wind: def.wind,
-    projector: def.projector, nightlight: def.nightlight, window: def.window, door: def.door, lampHead: def.lampHead, knete: def.knete, kneteUnder,
-    wash: { x: wm.x, y: wm.y, tg: wtg, nm: wnm }, eraserI: ix([def.eraser[0] + def.eraser[2] / 2, def.eraser[1]]), rulerI: [ix([rx, TA[3] - 10]), ix([rx, TB[1] + 10])] };
+  const ix = (x, y) => nearestIdx(path, x, y);
+  return { alt: RT.alt, kind, wayM: RT.wayM, ways: RT.ways, inI: ix(bx0, inY), outI: ix(outX, by1), bed: def.bed, bedImg, bedAt: [BX, BY], gates: [[bx0, inY], [outX, by1]], underLights: U.lights, monster: U.monster, slats: U.slats,
+    cross, train: def.train, station: def.station, robot: def.robot, domino: def.domino, marble: def.marble, wind: def.wind,
+    projector: def.projector, nightlight: def.nightlight, window: def.window, door: def.door, knete: def.knete, kneteUnder,
+    wash: { x: wm.x, y: wm.y, tg: wtg, nm: wnm, half: W.half } };
 }
 
-// which of the patches (plasticine, watercolour: [x, y, ...]) is nearest
+// the big toys on the floor in front of the bed (all solid, all with a shadow): the xylophone, the toy chest, the laundry basket, the toy garage, the glass jar
+// of marbles, drums, spinning tops, stacking rings, piles of books, single bricks, the night table with the star projector
+function bigToys(tools, def) {
+  const { px, dk, setT, shadowRect, shadowDisc, disc, wallsRect, walls, block, brick } = tools;
+  const rect = (x0, y0, w, h, f) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const c = f(x, y, Math.min(x, w - 1 - x, y, h - 1 - y)); if (c) setT(x0 + x, y0 + y, c); } };
+  const round = (x, y, rr) => { walls.push({ x, y, r: rr }); block(x, y, rr + 3); };
+  { // the xylophone: two wooden rails, bars in the colours of the rainbow that get shorter, two mallets on it
+    const [x0, y0, w, h] = def.xylo, RB = ['#e84a4a', '#f08a2a', '#f2c230', '#8ac83a', '#40b050', '#3ab0a0', '#3c78e0', '#5a5ad8', '#9a5ad0', '#e85aa0'].map(hex), n = 14, bw = w / n;
+    for (let q = 0; q < n; q++) {
+      const bh = h * (1 - .42 * q / (n - 1)), by = y0 + (h - bh) / 2, bx = x0 + q * bw + 2;
+      shadowRect(Math.round(bx), Math.round(by), Math.round(bw - 4), Math.round(bh), 5, 7, .62);
+    }
+    for (const s of [-1, 1]) for (let x = 0; x < w; x++) { const y = y0 + h / 2 + s * h * (.3 - .13 * x / w); for (let k = -3; k <= 3; k++) setT(x0 + x, y + k, Math.abs(k) === 3 ? K.woodFD : k < 0 ? K.wood2 : K.woodF); }
+    for (let q = 0; q < n; q++) {
+      const bh = Math.round(h * (1 - .42 * q / (n - 1))), by = Math.round(y0 + (h - bh) / 2), bx = Math.round(x0 + q * bw + 2), c = RB[q % RB.length], W2 = Math.round(bw - 4);
+      rect(bx, by, W2, bh, (x, y, e) => e < 1 ? shade(c, .4) : x < 4 ? shade(c, 1.3) : x > W2 - 4 || y > bh - 4 ? shade(c, .75) : Math.hypot(x - W2 / 2, y - bh * .2) < 2 || Math.hypot(x - W2 / 2, y - bh * .8) < 2 ? K.hull : c);
+      wallsRect(bx, by, W2, bh, 6);
+    }
+    for (const [mx, my, a, ci] of [[x0 + w * .3, y0 + h * .62, -.35, 0], [x0 + w * .62, y0 + h * .3, .3, 1]]) {
+      for (let k = 0; k < 74; k++) for (let o = -1; o <= 1; o++) { setT(mx + Math.cos(a) * k - Math.sin(a) * o, my + Math.sin(a) * k + Math.cos(a) * o, o > 0 ? K.woodF : K.wood2); }
+      disc(Math.round(mx), Math.round(my), 7, (dd, dx, dy) => dd > 6 ? K.ink : dx + dy < -3 ? COLS[ci][2] : COLS[ci][0], setT);
+    }
+  }
+  { // the toy chest: a wooden box with its lid open, toys look out
+    const [x0, y0, w, h] = def.chest; shadowRect(x0, y0, w, h, 6, 8, .62);
+    rect(x0, y0, w, h, (x, y, e) => e < 1 ? K.ink : y > h - 14 ? (y > h - 3 ? K.woodFD : x % 26 < 2 ? K.woodFD : K.woodF) : e < 6 ? (e < 2 ? K.wood2 : K.woodF) : hex('#4a2e18'));
+    for (const [ax, ay, ar, ci] of [[.2, .4, 13, 0], [.42, .28, 11, 1], [.62, .46, 14, 2], [.84, .3, 10, 3]]) disc(Math.round(x0 + w * ax), Math.round(y0 + h * ay), ar, (dd, dx, dy) => dd > ar - 1.4 ? COLS[ci][1] : Math.abs(dx - dy) < 2 ? K.hull : dx + dy < -4 ? COLS[ci][2] : COLS[ci][0], setT);
+    wallsRect(x0, y0, w, h, 8);
+  }
+  { // the laundry basket: woven, shirts and socks in it
+    const [x, y, rr] = def.basket; shadowDisc(x, y, rr, 6, 8);
+    disc(x, y, rr, (dd, dx, dy) => { const a = Math.atan2(dy, dx); return dd > rr - 1.4 ? K.ink : dd > rr - 9 ? (((a * 14 + 100) | 0) + (dd / 3 | 0)) % 2 ? K.wood1 : K.woodF : (Math.sin(dx / 7 + 1) + Math.sin((dx + dy) / 9) > .5) ? hex('#f4f4f0') : Math.sin(dy / 6) > .1 ? hex('#7ab0e8') : hex('#e88aa8'); }, setT);
+    round(x, y, rr);
+  }
+  { // the toy garage: a grey parking deck with bays and little cars, a landing pad, the ramp at its side, the front with gates
+    const [x0, y0, w, h] = def.garage, G0 = hex('#8a909c'), G1 = hex('#7c828e'), LN = hex('#f4f4ee'); shadowRect(x0, y0, w, h, 7, 9, .6);
+    rect(x0, y0, w, h, (x, y, e) => {
+      if (y > h - 18) return y > h - 2 || y === h - 18 ? K.ink : (x % 34) > 6 && (x % 34) < 28 && y > h - 14 ? (y % 3 ? hex('#3a4252') : hex('#5a6478')) : hex('#e84a4a');
+      if (e < 1) return K.ink; if (e < 4) return hex('#e84a4a');
+      if (Math.hypot(x - w + 32, y - 28) < 20) { const d = Math.hypot(x - w + 32, y - 28), ax = Math.abs(x - w + 32), ay = Math.abs(y - 28); return d > 17 || (ax > 5 && ax < 9 && ay < 10) || (ay < 2 && ax < 9) ? K.haz : hex('#3a72c8'); }
+      if (x < w - 58 && (y < 22 || y > 40) && x % 18 === 6) return LN;
+      if (x < w - 58 && Math.abs(y - 31) < 1 && x % 12 < 6) return LN;
+      return (x + y) % 7 ? G0 : G1;
+    });
+    for (const [cx, cy, ci] of [[9, 6, 1], [45, 6, 2], [63, 6, 0], [27, 43, 3], [63, 43, 1]]) rect(x0 + cx + 1, y0 + cy, 11, 16, (x, y, e) => e < 1 ? K.ink : y > 3 && y < 7 ? hex('#bfe8ff') : COLS[ci][0]);
+    wallsRect(x0, y0, w, h, 8);
+  }
+  { // the glass jar lying on its side, full of marbles, its mouth points at the way (they roll out of it, see toys.js)
+    const [x0, y0, w, h] = def.jar; shadowRect(x0 + 4, y0, w - 4, h, 4, 6, .74);
+    rect(x0, y0, w, h, (x, y, e) => {
+      const neck = x < 9; if (neck && (y < 4 || y > h - 5)) return null;
+      const m = hash((x / 7) | 0, (y / 7) | 0, 168), dx = x % 7 - 3, dy = y % 7 - 3;
+      return e < 1 || (neck && (y < 5 || y > h - 6)) ? hex('#3a5a70') : x < 3 ? hex('#5a8aa8') : neck ? hex('#9cc8dc') : y < 5 ? hex('#ffffff') : dx * dx + dy * dy < 9 ? (dx + dy < -2 ? COLS[(m * 4) | 0][2] : COLS[(m * 4) | 0][0]) : hex('#a8d4e4');
+    });
+    wallsRect(x0 + 8, y0, w - 8, h, 7);
+  }
+  for (const [x, y, rr, ci] of def.drums) { // drums: a white skin, a coloured rim with a zigzag, two sticks
+    shadowDisc(x, y, rr, 5, 7);
+    disc(x, y, rr, (dd, dx, dy) => { const a = Math.atan2(dy, dx) * 8 / Math.PI + 16; return dd > rr - 1.3 ? K.ink : dd > rr - 6 ? (Math.abs(a - Math.round(a)) * 9 < dd - rr + 6 ? K.haz : COLS[ci][0]) : dd > rr - 7 ? COLS[ci][1] : dx + dy < -rr * .6 ? K.pilL : K.sheet; }, setT);
+    for (const s of [-1, 1]) for (let k = -10; k < 10; k++) { setT(x + k, y + s * (3 + k * .25), K.woodF); setT(x + k, y + s * (3 + k * .25) + 1, K.woodFD); }
+    round(x, y, rr);
+  }
+  for (const [x, y, rr] of def.tops) { // spinning tops: coloured rings, a knob in the middle
+    shadowDisc(x, y, rr, 4, 6);
+    disc(x, y, rr, (dd, dx, dy) => dd > rr - 1.2 ? K.ink : dd < 3 ? K.wood2 : dd < 4.5 ? K.woodFD : dx + dy < -rr * .7 ? COLS[((dd / 4) | 0) % 4][2] : COLS[((dd / 4) | 0) % 4][0], setT);
+    round(x, y, rr);
+  }
+  for (const [x, y, rr] of def.rings) { // stacking rings seen from above: thick rings, each one smaller and higher
+    shadowDisc(x, y, rr, 6, 8);
+    disc(x, y, rr, (dd, dx, dy) => { const st = rr / 4.4, q = Math.min(3, ((rr - dd) / st) | 0), v = ((rr - dd) / st) % 1, P = COLS[(q + 1) % 4]; return dd < 5 ? (dd > 4 ? K.ink : K.wood2) : v < .14 ? K.ink : v < .5 ? (dx + dy < 0 ? P[2] : P[0]) : dx + dy < 0 ? P[0] : P[1]; }, setT);
+    round(x, y, rr);
+  }
+  for (const [x0, y0, w, h, ci] of def.books) { // piles of picture books
+    shadowRect(x0, y0, w, h, 5, 7, .66);
+    rect(x0, y0, w, h, (x, y, e) => { const B = BOOKS[ci % 5]; return e < 1 ? K.ink : y > h - 9 ? (y % 3 ? K.pages : K.pagesD) : x < 7 ? B[1] : Math.hypot(x - w / 2, (y - h / 2 + 4) * 1.3) < h * .26 ? COLS[(ci + 2) % 4][2] : e < 3 ? shade(B[0], 1.2) : B[0]; });
+    wallsRect(x0, y0, w, h, 7);
+  }
+  for (const [x, y, w, h, ci] of def.bricks) { shadowRect(x, y, w, h, 4, 6, .66); brick(x, y, w, h, BLOCKS[ci], true, true); wallsRect(x, y, w, h, 6); }
+  for (const [x, y, ci] of def.slippers) for (const s of [-1, 1]) { // a pair of slippers (flat and soft: you drive over them)
+    for (let dy = -9; dy <= 9; dy++) for (let dx = -22; dx <= 22; dx++) { const e = (dx / 22) ** 2 + (dy / (dx > 4 ? 9 : 7.5)) ** 2; if (e > 1) continue; px(x + dx, y + s * 12 + dy, mixC(e > .8 ? COLS[ci][1] : dx > 2 ? COLS[ci][0] : K.sheetD, [200, 160, 110], .3)); }
+    for (let dx = -20; dx <= 22; dx++) dk(x + dx + 2, y + s * 12 + 10, .85);
+  }
+  { // the night table beside the head of the bed, on it the star projector (its light: toys.js)
+    const [x0, y0, w, h] = def.nightTable, [qx, qy] = def.projector; shadowRect(x0, y0, w, h + 10, 5, 7, .62);
+    rect(x0, y0, w, h + 10, (x, y, e) => e < 1 ? K.ink : y >= h ? (Math.hypot(x - w / 2, y - h - 5) < 2.5 ? K.haz : K.woodF) : e < 3 ? K.wood2 : y % 12 === 0 ? K.woodG : K.wood1);
+    shadowDisc(qx, qy, 13, 2, 3, .78);
+    disc(qx, qy, 13, (dd, dx, dy) => dd > 12 ? K.dark : hash(dx + 20, dy + 20, 51) < .1 ? hex('#ffe9a0') : dx + dy < -8 ? hex('#3a4aa0') : hex('#24306e'), setT);
+    wallsRect(x0, y0, w, h + 10, 8);
+  }
+}
+
+// the big sign of the car wash, leaning at the wall behind the bay: a car under a shower head, drops, foam below it (no text)
+function washBoard(put, dk, [x0, y0, w, h]) {
+  const W = [255, 255, 255], B = hex('#2f86dc'), D = hex('#1b4a9a'), L = hex('#bfe4ff'), R = hex('#e84a4a'), I = K.ink;
+  for (let y = y0 + 3; y < y0 + h + 3; y++) for (let x = x0 + 4; x < x0 + w + 4; x++) dk(x, y, .7);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const e = Math.min(x, w - 1 - x, y, h - 1 - y); put(x0 + x, y0 + y, e < 1 ? I : e < 3 ? W : e < 4 ? D : B); }
+  const box = (x, y, bw, bh, c) => { for (let q = 0; q < bh; q++) for (let p = 0; p < bw; p++) put(x0 + x + p, y0 + y + q, c); };
+  const m = w >> 1;
+  box(m - 1, 4, 3, 4, L); box(m - 13, 7, 27, 3, I); box(m - 12, 7, 25, 2, W); // the shower head on its pipe
+  box(m - 17, 21, 35, 8, I); box(m - 16, 22, 33, 6, R); box(m - 9, 16, 19, 6, I); box(m - 8, 17, 8, 5, L); box(m + 1, 17, 8, 5, L); // the car from the side
+  for (const s of [-10, 10]) { box(m + s - 3, 26, 7, 6, I); box(m + s - 1, 28, 3, 2, W); }
+  const drop = (x, y) => { box(x, y, 1, 1, W); box(x - 1, y + 1, 3, 2, W); box(x - 2, y + 3, 5, 3, W); box(x - 1, y + 6, 3, 1, W); box(x - 1, y + 4, 1, 1, L); };
+  for (const [x, y] of [[10, 7], [22, 14], [11, 20], [w - 11, 7], [w - 23, 14], [w - 12, 20]]) drop(x, y);
+  for (const x of [m - 11, m - 4, m + 4, m + 11]) box(x, 11, 1, 3, W);
+  for (let x = 5; x < w - 5; x++) { const t = 3 + Math.round(Math.abs(Math.sin(x * .42)) * 3); box(x, h - 4 - t, 1, t, W); } // foam along the bottom
+}
+
+// which of the patches of plasticine ([x, y, ...]) is nearest
 function nearestKnete(L, x, y) { let b = 0, bd = 1e12; for (let k = 0; k < L.length; k++) { const dd = (L[k][0] - x) ** 2 + (L[k][1] - y) ** 2; if (dd < bd) { bd = dd; b = k; } } return b; }
