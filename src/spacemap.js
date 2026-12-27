@@ -1,20 +1,20 @@
-import { HALF, clamp, hash, hex, mk, vnoise } from './core.js';
+import { HALF, clamp, hash, hex, mk, smooth, vnoise } from './core.js';
 import { nearestIdx, paintTools, startLine } from './bau.js';
 import { edgeCircles, smin, stampWay } from './kit.js';
 
-// ---------- Weltall Rev 2 (plaene/WELTALL_REV2.md): the orbit ----------
-// Out of the hangar of a space station (the start straight, gravity), through the glass tube onto the platforms in zero gravity (two forks: a narrow
-// grating bridge, short, or a wide platform round a bow), in a wide curve round the ringed planet (its ring is an open field of ice dust: the further
-// in, the shorter, the harder the pull and the bigger the swing-by when you leave it), through the asteroid field (an open platform grid with big
-// asteroids and moon dust in the hollows beside them) or into the wormhole at its mouth (out again on the moon), over the moon with the long jump over
-// the big crater (little gravity; too slow: down into the dust of the crater, or round its rim) and back into the hangar; the decontamination bay
-// beside the road in front of the start blows the dust off. The black hole opens in the void in the middle (space.js).
+// ---------- Weltall Rev 2 and 3 (plaene/WELTALL_REV2.md, "Nacharbeit"): the orbit ----------
+// Out of the hangar of a space station (the start straight, gravity), through the glass tube onto the platforms in zero gravity (two forks: a narrower
+// grating bridge, short, or a wide platform round a gentle bow), in a wide curve round the ringed planet (its ring is a sickle of ice inside the road:
+// a shorter and faster way, arrows of light show it, the swing-by throws you out at its end), through the asteroid field (an open platform grid,
+// three lanes between big asteroids) or into the wormhole gate above its mouth (out again on the moon), over the moon with the long jump over the big
+// crater (little gravity; too slow: down into its dust) and back into the hangar; the decontamination hall stands on the moon, on a loop of its own
+// outside the last bend. The black hole opens at the top edge of the asteroid field and tears a piece out of it (space.js).
 // Terrain: 0 nothing (space: a car that gets there drifts off, see space.js), 1 floor with gravity (station deck, glass tube, the roads over the moon),
-// 17 metal platform in zero gravity (little grip), 100 ring dust (the field of the planet's ring), 2 moon dust (like mud, it makes the car silver),
-// 13 the ground of the moon (slow like grass, it stays clean), 4 boost pad.
+// 17 metal platform in zero gravity (little grip), 100 ring ice (the field of the planet's ring), 2 moon dust (like mud, it makes the car silver: in
+// the big crater, and wherever a meteorite of the event "asteroiden" has struck), 13 the ground of the moon (slow like grass, it stays clean), 4 boost pad.
 export const RING = 100;
 // what a pixel is for the painting (kind)
-export const KD = { deck: 1, tube: 2, moon: 3, ring: 4, belt: 5, pad: 6, wide: 7, bay: 8, rock: 9, chunk: 10, detour: 11 };
+export const KD = { deck: 1, tube: 2, moon: 3, ring: 4, belt: 5, pad: 6, wide: 7, bay: 8, rock: 9, chunk: 10, way: 11, lane: 12 };
 
 const K = Object.fromEntries(Object.entries({
   sp0: '#05061a', sp1: '#090a24', sp2: '#100e32', nebB: '#122a5a', nebB2: '#1a3a74', nebP: '#2a1450', nebP2: '#3c1c66',
@@ -32,21 +32,21 @@ const K = Object.fromEntries(Object.entries({
   rock: '#7a7268', rock1: '#625a52', rock2: '#958c80', rockD: '#3e3832', rockL: '#b0a698',
   ice: '#d8eef8', ice1: '#a8cce4', iceD: '#5a7a98',
   hull: '#c8ced8', hull1: '#a8b0bc', hullD: '#6a7280', win: '#7fd8ff', win1: '#ffe9a8', solar: '#24407a', solar1: '#3a62b0', solarL: '#8ab0ff',
-  bay: '#4a6a7a', bay1: '#42606e', bayS: '#2e4652', bayN: '#9ad8ee',
+  bay: '#3f86b8', bay1: '#b4d8ea', bayS: '#2c5c80', bayN: '#ffffff', wash: '#1f7ad0', washL: '#8fe0ff',
 }).map(([k, v]) => [k, hex(v)]));
 
 // the circular range a..b of the centre line (in driving order)
 const inRng = (i, a, b) => a <= b ? i >= a && i <= b : i >= a || i <= b;
 
-// the field of the planet's ring: inside the annulus between the planet and the road; at both ends the inner edge is the tangent to the inner ring
-// (a straight line), so a car that leaves the ring in a straight line always gets back onto the road (the swing-by)
+const ease = f => smooth(clamp(f, 0, 1));
+// the inner edge of the ring field at the angle a (degrees, 0 = east): a sickle that swings in from the road and out to it again, no straight cut
+export const ringInner = (P, a) => P.ring[0] + (P.ring[1] + 8 - P.ring[0]) * ease((Math.abs(a) - 45) / 55);
+// the field of the planet's ring: between that edge and the road
 function ringTest(P, rroad) {
-  const t = P.tangent * Math.PI / 180, rc = P.ring[0] + 5;
   return (x, y) => {
-    const dx = x + .5 - P.x, dy = y + .5 - P.y, r = Math.hypot(dx, dy), a = Math.atan2(dy, dx) * 180 / Math.PI;
-    if (Math.abs(a) > 135 || r > 360) return false;
-    if (Math.abs(a) <= P.tangent) { if (r < P.ring[0]) return false; } else { const ph = Math.sign(a) * t; if (dx * Math.cos(ph) + dy * Math.sin(ph) < rc) return false; }
-    return r < rroad[Math.round(a) + 135];
+    const dx = x + .5 - P.x, dy = y + .5 - P.y, r = Math.hypot(dx, dy); if (r > 360 || r < P.ring[0]) return false;
+    const a = Math.atan2(dy, dx) * 180 / Math.PI; if (Math.abs(a) > 100) return false;
+    return r > ringInner(P, a) && r < rroad[Math.round(a) + 135];
   };
 }
 
@@ -76,9 +76,10 @@ export function* spaceTerrain(S) {
     const a = nearestIdx(path, F.from[0], F.from[1]), b = nearestIdx(path, F.to[0], F.to[1]);
     let x0 = MW, y0 = MH, x1 = 0, y1 = 0;
     for (let i = a; inRng(i, a, b); i = (i + 1) % N) { const p = path[i]; x0 = Math.min(x0, p.x); y0 = Math.min(y0, p.y); x1 = Math.max(x1, p.x); y1 = Math.max(y1, p.y); if (i === b) break; }
+    const fl = (b - a + N) % N; // (the road narrows and widens again softly over 44 px at both ends)
     for (let y = Math.max(0, Math.floor(y0 - HALF - 2)); y <= Math.min(MH - 1, y1 + HALF + 2); y++) for (let x = Math.max(0, Math.floor(x0 - HALF - 2)); x <= Math.min(MW - 1, x1 + HALF + 2); x++) {
       const j = y * MW + x; if (dist[j] >= HALF || ter[j] !== 17 || !inRng(near[j], a, b)) continue;
-      if (Math.abs(off(j)) > F.half) ter[j] = 0; else narrowM[j] = 1;
+      const k = (near[j] - a + N) % N, w = F.half + (HALF - F.half) * (1 - ease(Math.min(k, fl - k) / 22)); if (Math.abs(off(j)) > w) ter[j] = 0; else narrowM[j] = 1;
     }
     const pts = stampWay(F.pts, F.wide, j => { if (ter[j] === 0 && !kind[j]) { ter[j] = 17; kind[j] = KD.wide; alt[j] = 1; narrowM[j] = 0; } }, MW, MH);
     forks.push({ a, b, pts, i: nearestIdx(path, F.pts[0][0], F.pts[0][1]) });
@@ -96,17 +97,11 @@ export function* spaceTerrain(S) {
     const j = y * MW + x; if (ter[j] !== 0 || kind[j]) continue;
     if (inRing(x, y)) { ter[j] = RING; kind[j] = KD.ring; alt[j] = 1; }
   }
-  // ice chunks in the ring (solid): spread out, never closer than `gap` to each other
-  const chunks = [], rnd = (k, q) => hash(k, q, sd + 140);
-  for (let k = 0, tries = 0; chunks.length < P.chunks && tries < 400; tries++, k++) {
-    const a = (rnd(k, 1) - .5) * 2 * (P.tangent - 6) * Math.PI / 180, r = P.ring[0] + 18 + rnd(k, 2) * (P.ring[1] - P.ring[0] - 30), cr = 6 + rnd(k, 3) * 3;
-    const x = P.x + Math.cos(a) * r, y = P.y + Math.sin(a) * r;
-    if (chunks.some(c => Math.hypot(c.x - x, c.y - y) < 48)) continue;
-    chunks.push({ x, y, r: cr });
-    for (let yy = Math.floor(y - cr); yy <= y + cr; yy++) for (let xx = Math.floor(x - cr); xx <= x + cr; xx++) { const j = yy * MW + xx; if (Math.hypot(xx + .5 - x, yy + .5 - y) < cr - .5 && ter[j] === RING) { ter[j] = 0; kind[j] = KD.chunk; } }
-  }
+  // ice chunks (solid): a few in one row, they part the ring lane from the road
+  const chunks = P.chunks.map(([a, r, cr]) => ({ x: P.x + Math.cos(a * Math.PI / 180) * r, y: P.y + Math.sin(a * Math.PI / 180) * r, r: cr }));
+  for (const { x, y, r: cr } of chunks) for (let yy = Math.floor(y - cr); yy <= y + cr; yy++) for (let xx = Math.floor(x - cr); xx <= x + cr; xx++) { const j = yy * MW + xx; if (Math.hypot(xx + .5 - x, yy + .5 - y) < cr - .5 && ter[j] === RING) { ter[j] = 0; kind[j] = KD.chunk; } }
   yield;
-  // ----- the asteroid field: an open platform grid round the road, wider in the middle, with big asteroids (solid) and moon dust in the hollows -----
+  // ----- the asteroid field: an open platform grid round the road, wider in the middle, with big asteroids (solid) that part it into three lanes -----
   const B = def.belt, b0 = nearestIdx(path, B.from[0], B.from[1]), b1 = nearestIdx(path, B.to[0], B.to[1]), bl = (b1 - b0 + N) % N;
   const bw = new Float32Array(A).fill(1e9);
   for (let k = 0; k <= bl; k += 2) {
@@ -127,50 +122,46 @@ export function* spaceTerrain(S) {
     for (let Y = Y0; Y <= Y1; Y++) for (let X = X0; X <= X1; X++) { if (X < 0 || Y < 0 || X >= MW || Y >= MH) continue; const j = Y * MW + X; if (f(X, Y) < 0 && kind[j] !== KD.deck) { ter[j] = 0; kind[j] = KD.rock; alt[j] = 0; } }
     rockWalls.push(...edgeCircles((X, Y) => X < 0 || Y < 0 || X >= MW || Y >= MH || kind[Y * MW + X] !== KD.rock, X0, Y0, X1, Y1, 4, 4, 5));
   }
-  // moon dust in the hollows beside them (on the ideal line: through the dust, or round it)
-  for (const [x, y, rx, ry] of B.dust) for (let Y = Math.floor(y - ry * 1.5); Y <= y + ry * 1.5; Y++) for (let X = Math.floor(x - rx * 1.5); X <= x + rx * 1.5; X++) {
-    const j = Y * MW + X; if (ter[j] !== 17) continue;
-    if (((X + .5 - x) / rx) ** 2 + ((Y + .5 - y) / ry) ** 2 < .8 + .4 * vnoise(X * .14, Y * .14, sd + 143)) ter[j] = 2;
-  }
   yield;
-  // ----- the wormhole: its mouth on a little round platform at the edge of the field -----
+  // ----- the wormhole: its gate stands on a platform of its own that sticks out of the field -----
   const [qx, qy, qr] = def.portals.a;
   for (let y = qy - qr - 1; y <= qy + qr + 1; y++) for (let x = qx - qr - 1; x <= qx + qr + 1; x++) { const j = y * MW + x; if (Math.hypot(x + .5 - qx, y + .5 - qy) < qr && ter[j] === 0 && kind[j] !== KD.rock) { ter[j] = 17; kind[j] = KD.pad; alt[j] = 1; } }
-  // ----- the moon: the big crater full of dust (the road jumps over it), the way round its rim, small dusty craters -----
+  // ----- the moon: the big crater full of dust (the road jumps over it) -----
   const C = def.crater;
   for (let y = Math.floor(C.y - C.r - 4); y <= C.y + C.r + 4; y++) for (let x = Math.floor(C.x - C.r - 4); x <= C.x + C.r + 4; x++) {
     const j = y * MW + x; if (Math.hypot(x + .5 - C.x, y + .5 - C.y) < C.r + (vnoise(x * .12, y * .12, sd + 144) - .5) * 5) ter[j] = 2;
   }
-  const detour = stampWay(C.pts, C.half, j => { if (ter[j] === 13 || ter[j] === 0) { ter[j] = 1; kind[j] = KD.detour; alt[j] = 1; } }, MW, MH);
-  for (const [cx, cy, cr, dusty] of def.craters) {
-    if (!dusty) continue;
-    for (let y = Math.floor(cy - cr); y <= cy + cr; y++) for (let x = Math.floor(cx - cr); x <= cx + cr; x++) {
-      const j = y * MW + x; if (x < 0 || y < 0 || x >= MW || y >= MH || ter[j] !== 13) continue;
-      if (Math.hypot(x + .5 - cx, y + .5 - cy) < cr * .78 + (vnoise(x * .2, y * .2, 122) - .5) * 4) ter[j] = 2;
+  // ----- the way through the decontamination hall: off the road behind the crater, a loop outside the last bend, into the hangar; only the hall washes -----
+  const Q = def.bay, [hx0, , hx1] = Q.hall;
+  const bay = stampWay(Q.pts, Q.half, j => {
+    if (dist[j] < HALF) return;
+    const x = j % MW, y = j / MW | 0; alt[j] = 1;
+    if (kind[j] === KD.deck) { kind[j] = KD.lane; return; }
+    ter[j] = 1; kind[j] = x >= hx0 && x <= hx1 && y > Q.hall[1] ? KD.bay : KD.way;
+  }, MW, MH);
+  yield;
+  return { alt, kind, narrowM, t0, t1, forks, chunks, rockWalls, b0, b1, bay, inRing };
+}
+
+// how far (1..3) a pixel is from the void, 4 = further: stamped from the rim of the void (most of the map is void, or far from it)
+function voidDist(ter, kind, MW, MH) {
+  const vd = new Uint8Array(MW * MH).fill(4), V = j => ter[j] === 0 && !kind[j];
+  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+    const j = y * MW + x; if (!V(j)) continue;
+    if (!((x > 0 && !V(j - 1)) || (x < MW - 1 && !V(j + 1)) || (y > 0 && !V(j - MW)) || (y < MH - 1 && !V(j + MW)) || (x > 0 && y > 0 && !V(j - MW - 1)) || (x < MW - 1 && y > 0 && !V(j - MW + 1)) || (x > 0 && y < MH - 1 && !V(j + MW - 1)) || (x < MW - 1 && y < MH - 1 && !V(j + MW + 1)))) continue;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
+      const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= MW || Y >= MH) continue;
+      const m = Math.max(Math.abs(dx), Math.abs(dy)), q = Y * MW + X; if (m < vd[q]) vd[q] = m;
     }
   }
-  // ----- the decontamination bay beside the road in front of the start (on the deck; it washes, see paintSpace) -----
-  const bay = stampWay(def.bay.pts, def.bay.half, j => { if (dist[j] >= HALF - 2) { kind[j] = KD.bay; alt[j] = 1; ter[j] = 1; } }, MW, MH);
-  yield;
-  return { alt, kind, narrowM, t0, t1, forks, chunks, rockWalls, b0, b1, detour, bay, inRing };
+  return vd;
 }
 
 // painting, after the ground. S: { MW, MH, def, d, set, setT, band, path, tan, nrm, N, ter, dist, near, walls, wallMask, washMask, sd, r, starPix, RT }
 export function* paintSpace(S) {
   const { MW, MH, def, set, setT, path, tan, nrm, N, ter, dist, near, walls, wallMask, washMask, sd, starPix, RT } = S, A = MW * MH, kind = RT.kind;
   const { px, dk, solid, off } = paintTools(S);
-  // how far (1..3) a pixel is from the void, 4 = further
-  // (a distance field, two passes: first along the rows, then down the columns)
-  const hd = new Uint8Array(A), vd = new Uint8Array(A);
-  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
-    let m = 4; for (let dx = -3; dx <= 3; dx++) { const X = x + dx; if (X < 0 || X >= MW) continue; const q = y * MW + X; if (ter[q] === 0 && !kind[q]) { const a = dx < 0 ? -dx : dx; if (a < m) m = a; } }
-    hd[y * MW + x] = m;
-  }
-  for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
-    let m = 4; for (let dy = -3; dy <= 3; dy++) { const Y = y + dy; if (Y < 0 || Y >= MH) continue; const a = Math.max(dy < 0 ? -dy : dy, hd[Y * MW + x]); if (a < m) m = a; }
-    vd[y * MW + x] = m;
-  }
-  const toVoid = (x, y) => vd[y * MW + x] || 4;
+  const vd = voidDist(ter, kind, MW, MH), toVoid = (x, y) => vd[y * MW + x];
   const P = def.planet, [ex, ey, er] = def.earth, [mx, my, mr] = def.moon, [sx0, sy0, sx1, sy1] = def.station;
   starPix.length = 0;
   const glowPix = [], edgePix = [], ringPix = [];
@@ -179,10 +170,9 @@ export function* paintSpace(S) {
   for (let gy = 0; gy < GH; gy++) for (let gx = 0; gx < GW; gx++) { const x = gx * NG, y = gy * NG; neb[gy * GW + gx] = vnoise(x / 90, y / 90, sd + 64) * .65 + vnoise(x / 28, y / 28, sd + 65) * .35; hue[gy * GW + gx] = vnoise(x / 70 + 40, y / 70, sd + 66); }
 
   yield;
-  // ----- the ground -----
-  for (let j = 0; j < A; j++) {
-    if (j % 50000 === 49999) yield;
-    const x = j % MW, y = j / MW | 0, t = ter[j], kd = kind[j], h = hash(x, y, sd + 60);
+  // ----- the ground (in bands of rows: a plain function is compiled much sooner than the body of a generator) -----
+  const rows = (y0, y1) => { for (let y = y0; y < y1; y++) for (let x = 0; x < MW; x++) {
+    const j = y * MW + x, t = ter[j], kd = kind[j], h = hash(x, y, sd + 60);
     if (t === 4 || kd === KD.rock || kd === KD.chunk) continue; // (the boost pads are painted already; asteroids and ice chunks below)
     let c;
     if (t === 0 && !kd) {
@@ -208,26 +198,27 @@ export function* paintSpace(S) {
         // the rest of the planet's ring beyond the field: thin, pale bands you cannot drive on
         if (dp > P.ring[0] && dp < P.ring[1] + 6) { const b = Math.floor(dp / 4) % 3; if (b !== 1) c = c.map((q, k) => (q * .7 + K.ringF[k] * .3) | 0); }
       }
-    } else if (kd === KD.deck || kd === KD.bay) {
-      // the station deck: tiles, hazard stripes at the edge; the road over it is a dark lane with a dashed line; the bay: blue-grey with nozzles
+    } else if (kd === KD.deck || kd === KD.lane) {
+      // the station deck: tiles, hazard stripes at the edge; the road over it is a dark lane with a dashed line; the way out of the decontamination hall: a lighter lane
       const e = Math.min(x - sx0, sx1 - x, y - sy0, sy1 - y);
       if (dist[j] < HALF) {
         c = (x + y) % 3 ? K.lane : K.lane1;
         if (dist[j] > HALF - 2) c = K.mark; else if (Math.abs(off(j)) < 1 && near[j] % 10 < 5) c = K.hz;
-      } else if (kd === KD.bay) {
-        washMask[j] = 1;
-        c = (x % 10 === 0 || y % 10 === 0) ? K.bayS : h < .5 ? K.bay : K.bay1;
-        if (x % 10 === 5 && y % 10 === 5) c = K.bayN;
-      } else if (e < 4) c = ((x + y) >> 2) & 1 ? K.hz : K.hzD;
+      } else if (kd === KD.lane) c = (x + y) % 3 ? K.deck2 : K.deck1;
+      else if (e < 4) c = ((x + y) >> 2) & 1 ? K.hz : K.hzD;
       else { c = (x % 12 === 0 || y % 12 === 0) ? K.deckS : vnoise(x / 9, y / 9, sd + 67) > .55 ? K.deck2 : h < .5 ? K.deck : K.deck1; if (x % 12 === 2 && y % 12 === 2) c = K.rivet; }
-    } else if (kd === KD.moon || kd === KD.detour) {
+    } else if (kd === KD.bay) {
+      // the floor of the decontamination hall: a wet grating in blue and white bands, nozzles in it
+      washMask[j] = 1;
+      c = (x % 5 === 0 || y % 5 === 0) ? K.bayS : ((x - def.bay.hall[0]) / 11 | 0) % 2 ? K.bay : K.bay1; if (x % 10 === 7 && y % 10 === 7) c = K.bayN;
+    } else if (kd === KD.moon || kd === KD.way) {
       // the moon: grey dust and stone; the roads over it are pressed flat and lighter, dust lies in the craters
       const v = vnoise(x / 7, y / 7, sd + 68) * .6 + h * .4, dm = Math.hypot(x + .5 - mx, y + .5 - my);
       if (t === 2) { c = v < .4 ? K.dust1 : v > .7 ? K.dust2 : K.dust; if (ter[j - 1] !== 2 || ter[j + 1] !== 2 || ter[j - MW] !== 2 || ter[j + MW] !== 2) c = K.dustE; }
       else if (t === 1) {
         c = v < .35 ? K.road1 : v > .7 ? K.road2 : K.road;
-        const ed = kd === KD.detour ? ter[j - 2] !== 1 || ter[j + 2] !== 1 || ter[j - 2 * MW] !== 1 || ter[j + 2 * MW] !== 1 : dist[j] > HALF - 2.5;
-        if (ed) c = K.roadE; else if (kd !== KD.detour && Math.abs(Math.abs(off(j)) - 11) < 1.6 && h < .75) c = K.rut; else if (h < .01) c = K.moonD;
+        const ed = kd === KD.way ? ter[j - 2] !== 1 || ter[j + 2] !== 1 || ter[j - 2 * MW] !== 1 || ter[j + 2 * MW] !== 1 : dist[j] > HALF - 2.5;
+        if (ed) c = K.roadE; else if (kd !== KD.way && Math.abs(Math.abs(off(j)) - 11) < 1.6 && h < .75) c = K.rut; else if (h < .01) c = K.moonD;
       }
       else { c = v < .35 ? K.moon1 : v > .7 ? K.moon2 : K.moon; if (h < .012) c = K.moonD; else if (h > .992) c = K.moonL; if (dm > mr - 4) c = K.moonE; }
     } else if (kd === KD.ring) {
@@ -236,10 +227,6 @@ export function* paintSpace(S) {
       c = [K.ring, K.ring1, K.ring2][b]; if (h < .03) c = [255, 255, 255];
       if (h < .015) ringPix.push(j);
       if (e === 1) c = K.plD; else if (e === 2) c = K.glow; else if (e === 3) c = K.glowM;
-    } else if (t === 2) {
-      // moon dust in a hollow of the asteroid field: grey, grainy, its edge frays into the grid
-      const v = vnoise(x / 4, y / 4, sd + 69) * .5 + h * .5, edge = ter[j - 1] !== 2 || ter[j + 1] !== 2 || ter[j - MW] !== 2 || ter[j + MW] !== 2;
-      c = edge ? (h < .5 ? K.gr : K.pdust1) : v < .45 ? K.pdust1 : v > .75 ? K.dust1 : K.pdust;
     } else if (kd === KD.tube) {
       // the floor of the glass tube: grooves along the way
       const o = Math.abs(off(j)); c = Math.round(o) % 6 === 0 ? K.groove : vnoise(x / 8, y / 8, sd + 70) > .6 ? K.tube2 : h < .5 ? K.tube : K.tube1;
@@ -258,24 +245,36 @@ export function* paintSpace(S) {
       if (e <= 3 && hash(x >> 2, y >> 2, sd + 72) < .08) edgePix.push(j);
     } else continue;
     set(j, c);
-  }
+  } };
+  for (let y = 0; y < MH; y += 25) { rows(y, Math.min(MH, y + 25)); yield; }
 
   yield;
   // small craters on the moon (only a picture): a rim lit from the top left, a darker bowl; the big crater with its ramp
-  for (const [cx, cy, cr, dusty] of def.craters) for (let y = Math.floor(cy - cr - 3); y <= cy + cr + 3; y++) for (let x = Math.floor(cx - cr - 3); x <= cx + cr + 3; x++) {
+  for (const [cx, cy, cr] of def.craters) for (let y = Math.floor(cy - cr - 3); y <= cy + cr + 3; y++) for (let x = Math.floor(cx - cr - 3); x <= cx + cr + 3; x++) {
     if (x < 0 || y < 0 || x >= MW || y >= MH) continue;
     const j = y * MW + x; if (kind[j] !== KD.moon || dist[j] < HALF) continue;
     const dd = Math.hypot(x + .5 - cx, y + .5 - cy) / cr, sh = ((x - cx) + (y - cy)) / cr;
     if (dd > 1.12) continue;
-    if (dd > .86) set(j, sh < 0 ? K.moonL : K.moonD);
-    else if (!dusty || ter[j] !== 2) set(j, sh < 0 ? K.moonD : K.moon1);
-    else if (sh < -.5) set(j, K.dust1);
+    // (the light comes from the top left: the rim catches it there on its outside, the wall under it lies in shadow, the wall across is bright)
+    if (dd > .92) set(j, sh < 0 ? K.moonL : K.moon1); else set(j, dd > .6 ? (sh < -.2 ? K.moonE : sh > .5 ? K.moonL : K.moonD) : sh < -.1 ? K.moonE : K.moonD);
   }
-  const C = def.crater;
-  for (let y = Math.floor(C.y - C.r - 8); y <= C.y + C.r + 8; y++) for (let x = Math.floor(C.x - C.r - 8); x <= C.x + C.r + 8; x++) {
-    const j = y * MW + x, dd = Math.hypot(x + .5 - C.x, y + .5 - C.y) / C.r, sh = ((x - C.x) + (y - C.y)) / C.r;
-    if (dd < 1) { if (sh > .2 && dd > .55) dk(x, y, .78); else if (sh < -.6 && dd > .7) dk(x, y, 1.08); }
-    else if (dd < 1.1 && kind[j] !== KD.detour) set(j, sh < 0 ? K.moonL : K.moonD);
+  // the big crater: a deep bowl. A raised rim (bright on its outside where it faces the light), the wall under it in the top left in deep shadow that
+  // also falls across the floor; the wall in the bottom right is lit; terraces run round it, dust lies on its dark floor, rays of thrown-out dust outside
+  const C = def.crater, SC = (c, f) => c.map(v => Math.min(255, v * f) | 0);
+  for (let y = Math.floor(C.y - C.r * 1.7); y <= C.y + C.r * 1.7; y++) for (let x = Math.floor(C.x - C.r * 1.7); x <= C.x + C.r * 1.7; x++) {
+    if (y < 0 || y >= MH) continue;
+    const j = y * MW + x, dx = x + .5 - C.x, dy = y + .5 - C.y, rn = (vnoise(x * .12, y * .12, sd + 144) - .5) * 5, dd = Math.hypot(dx, dy) / (C.r + rn), u = (dx + dy) / (C.r * 1.414), h = hash(x, y, sd + 76), g = vnoise(x / 5, y / 5, sd + 77);
+    if (kind[j] !== KD.moon) continue;
+    if (dd > 1.14) { const ray = vnoise(Math.atan2(dy, dx) * 5 + 40, 3, sd + 78); if (ray > .58 && h < (1.7 - dd) * .9) dk(x, y, 1.16); continue; }
+    if (dd > 1) { set(j, SC(u < -.1 ? K.dust : u < .35 ? K.moonL : K.moonD, .96 + g * .1)); continue; }
+    if (dd > .62) {
+      // the wall: from pitch dark (top left) to bright (bottom right), two terraces
+      const step = (dd > .8 && dd < .83) || (dd > .7 && dd < .72), f = .34 + .95 * ease((u + .55) / 1.2) - (step ? .16 : 0);
+      set(j, SC(K.moonL, f * (.94 + g * .12))); if (dd > .97) set(j, u < 0 ? K.moonE : K.dust2);
+    } else {
+      const inShade = Math.hypot(dx - C.r * .34, dy - C.r * .34) > C.r * .74;
+      set(j, SC(h < .5 ? K.pdust : K.pdust1, (inShade ? .5 : .86) * (.9 + g * .2))); if (!inShade && h > .985) set(j, K.dust);
+    }
   }
   // the ramp at the east rim of the crater: a steel lip with hazard stripes (the cars fly off it to the west)
   for (let y = C.y - HALF + 2; y <= C.y + HALF - 2; y++) for (let x = C.lip; x <= C.lip + 24; x++) {
@@ -306,12 +305,6 @@ export function* paintSpace(S) {
       set(j, c);
     }
   }
-  // the hollows of moon dust: their upper left wall lies in shadow, the lower right one catches the light (a hollow, not a stain)
-  for (const [x, y, rx, ry] of def.belt.dust) for (let Y = Math.floor(y - ry * 1.5); Y <= y + ry * 1.5; Y++) for (let X = Math.floor(x - rx * 1.5); X <= x + rx * 1.5; X++) {
-    if (ter[Y * MW + X] !== 2) continue;
-    const u = (X + .5 - x) / rx, v = (Y + .5 - y) / ry, e = u * u + v * v, sh = (u + v) * .7;
-    if (e > .45 && sh < -.25) dk(X, Y, .78); else if (e > .45 && sh > .3) dk(X, Y, 1.1); else if (e < .3) dk(X, Y, .93);
-  }
   walls.push(...RT.rockWalls);
   for (const w of RT.rockWalls) solid(w.x, w.y, 3);
   // the ice chunks of the ring: bluish white, a dark rim, a shadow on the dust
@@ -323,6 +316,23 @@ export function* paintSpace(S) {
       else if (ter[j] === RING && kind[j - 4 * MW - 3] === KD.chunk) dk(X, Y, .7);
     }
     walls.push({ x: ch.x, y: ch.y, r: ch.r });
+  }
+  // the end of the ring lane: golden chevrons on the ice and across the road (the swing-by throws you out here)
+  for (const a of P.exit) for (let c = -15; c <= 15; c += .5) for (let k = 0; k < 6; k += .5) {
+    const q = a * Math.PI / 180, r = P.lane + (246 - P.lane) * ease((a - 50) / 45), ux = -Math.sin(q), uy = Math.cos(q), f = 9 - Math.abs(c) * .8 - k, X = Math.round(P.x + Math.cos(q) * (r + c) + ux * f), Y = Math.round(P.y + Math.sin(q) * (r + c) + uy * f);
+    if (ter[Y * MW + X] === RING || ter[Y * MW + X] === 17) px(X, Y, k > 4.5 ? K.hzD : K.hz);
+  }
+  // the wormhole gate: a dark plate, cables and a generator beside it, violet arrows on the floor towards it; on the moon a plate round its exit
+  const gate = (gx0, gy0, R, col) => {
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const d = Math.hypot(dx, dy); if (d > R) continue; const a = Math.atan2(dy, dx);
+      px(gx0 + dx, gy0 + dy, d > R - 1.5 ? K.plD : d > R - 4 ? (Math.floor(a * 6) & 1 ? col : K.hzD) : d > R - 5 ? K.plD : (Math.round(d) % 5 === 0 || Math.abs(Math.sin(a * 4)) < .08) ? K.seam : K.grL);
+    }
+  };
+  const Wh = def.portals; gate(Wh.a[0], Wh.a[1], 25, [170, 80, 230]); gate(Wh.b[0], Wh.b[1], 25, [40, 190, 180]);
+  for (const [x, y] of Wh.arrows) {
+    const l = Math.hypot(Wh.a[0] - x, Wh.a[1] - y), ux = (Wh.a[0] - x) / l, uy = (Wh.a[1] - y) / l;
+    for (let c = -7; c <= 7; c += .5) for (let k = 0; k < 4; k += .5) { const f = 5 - Math.abs(c) - k; px(x + ux * f - uy * c, y + uy * f + ux * c, k > 3 ? K.plD : [190, 110, 250]); }
   }
   // little rocks drifting in the empty space (only a picture)
   const lump = (X, Y, rr, sd2) => {
@@ -366,17 +376,30 @@ export function* paintSpace(S) {
   for (const s of [-1, 1]) for (let k = 0; k < 8; k++) setT(sh[0] - 8 - k, sh[1] + s * (7 + k * .5), K.hullD);
   walls.push({ x: sh[0], y: sh[1], r: 9 }, { x: sh[0] - 10, y: sh[1], r: 8 });
   // the railing round the deck: solid wherever no road goes through
-  for (let x = sx0; x <= sx1; x += 5) for (const y of [sy0, sy1]) if (dist[y * MW + x] > HALF + 3 && kind[y * MW + x] !== KD.bay) { walls.push({ x, y, r: 3 }); setT(x, y, K.hz); setT(x + 1, y, K.hzD); }
+  for (let x = sx0; x <= sx1; x += 5) for (const y of [sy0, sy1]) if (dist[y * MW + x] > HALF + 3 && !RT.alt[y * MW + x]) { walls.push({ x, y, r: 3 }); setT(x, y, K.hz); setT(x + 1, y, K.hzD); }
   for (let y = sy0; y <= sy1; y += 5) for (const x of [sx0, sx1]) if (dist[y * MW + x] > HALF + 3) { walls.push({ x, y, r: 3 }); setT(x, y, K.hz); setT(x, y + 1, K.hzD); }
   // the pylons of the hangar beside the start line (lamps; nothing spans the road, the line stays visible)
   for (const s of [-1, 1]) { const x = Math.round(path[0].x + nrm[0].x * s * (HALF + 7)), y = Math.round(path[0].y + nrm[0].y * s * (HALF + 7)); for (let dy = -4; dy <= 4; dy++) for (let dx = -3; dx <= 3; dx++) setT(x + dx, y + dy, Math.abs(dx) === 3 || Math.abs(dy) === 4 ? K.hullD : K.hull1); walls.push({ x, y, r: 4 }); }
-  // the decontamination bay: nozzles along its middle, a sign at its mouth (a nozzle over a drop)
-  const nozzles = [];
-  for (let k = 6; k < RT.bay.length - 6; k += 7) { const p = RT.bay[k]; if (dist[(p.y | 0) * MW + (p.x | 0)] > HALF + 4) nozzles.push({ x: p.x, y: p.y }); }
-  const [gx, gy] = def.bay.sign;
-  for (let yy = 0; yy < 14; yy++) for (let xx = 0; xx < 14; xx++) setT(gx + xx, gy + yy, xx === 0 || yy === 0 || xx === 13 || yy === 13 ? K.hullD : [40, 110, 200]);
-  for (let xx = 3; xx < 11; xx++) setT(gx + xx, gy + 3, K.hull); for (let yy = 4; yy < 6; yy++) setT(gx + 6, gy + yy, K.hull);
-  for (const [dx, dy] of [[6, 7], [5, 8], [7, 8], [4, 9], [5, 9], [6, 9], [7, 9], [8, 9], [5, 10], [6, 10], [7, 10]]) setT(gx + dx, gy + dy, [190, 235, 255]);
+  // the decontamination hall: two long blocks with blue bands on both sides of the way (solid), nozzles in its floor, big arrows on the way in, a tall
+  // sign (a shower over a car) where the way leaves the road; its arches are drawn over the cars (space.js)
+  const [hx0, hy0, hx1, hy1] = def.bay.hall, nozzles = [];
+  for (const [y0, y1] of [[hy0 - 12, hy0], [hy1, Math.min(MH - 1, hy1 + 12)]]) {
+    for (let y = y0; y <= y1; y++) for (let x = hx0 - 4; x <= hx1 + 4; x++) {
+      const e = Math.min(x - hx0 + 4, hx1 + 4 - x, y - y0, y1 - y);
+      dk(x + 3, y + 4, .8); setT(x, y, e === 0 ? K.plD : e === 1 ? K.hull : (x >> 3) % 2 ? K.wash : K.hull);
+    }
+    for (let x = hx0 - 2; x <= hx1 + 2; x += 6) { walls.push({ x, y: y0 + 6, r: 6 }); solid(x, y0 + 6, 6); }
+  }
+  for (let x = hx0 + 10; x < hx1; x += 14) for (const o of [-9, 9]) nozzles.push({ x, y: (hy0 + hy1) / 2 + o });
+  for (const q of def.bay.arrows) {
+    const k0 = Math.round(q * (RT.bay.length - 3)), p = RT.bay[k0], p2 = RT.bay[k0 + 2], l = Math.hypot(p2.x - p.x, p2.y - p.y) || 1, ux = (p2.x - p.x) / l, uy = (p2.y - p.y) / l;
+    for (let c = -9; c <= 9; c += .5) for (let k = 0; k < 5; k += .5) { const a = 6 - Math.abs(c) - k; px(p.x + ux * a - uy * c, p.y + uy * a + ux * c, k > 3.5 ? K.bayS : K.washL); }
+  }
+  const [gx, gy] = def.bay.sign, SIGN = ['....######....', '...########...', '..............', '..#..#..#..#..', '...#..#..#....', '..#..#..#..#..', '..............', '....######....', '...########...', '..##########..', '..##########..', '...##....##...'];
+  for (let yy = -3; yy < 19; yy++) for (let xx = -3; xx < 21; xx++) { const e = Math.min(xx + 3, yy + 3, 20 - xx, 18 - yy); setT(gx + xx, gy + yy, e === 0 ? K.plD : e === 1 ? K.hull : K.wash); }
+  SIGN.forEach((l, yy) => [...l].forEach((ch, xx) => { if (ch === '#') setT(gx + 2 + xx, gy + 2 + yy, yy > 2 && yy < 6 ? K.washL : K.hull); }));
+  for (const xx of [1, 15]) for (let yy = 19; yy < 25; yy++) { setT(gx + xx, gy + yy, K.hullD); setT(gx + xx + 1, gy + yy, K.hull1); }
+  walls.push({ x: gx + 2, y: gy + 21, r: 3 }, { x: gx + 16, y: gy + 21, r: 3 });
   // a gangway from the deck to the turning ring of the station (the ring itself turns while you race)
   const [wx, wy, wr] = def.wheel;
   for (let x = sx1 + 1; x < wx - wr + 2; x++) for (let dy = -3; dy <= 3; dy++) px(x, wy + dy, Math.abs(dy) === 3 ? K.hullD : dy < 0 ? K.hull : K.hull1);
@@ -459,7 +482,7 @@ export function* paintSpace(S) {
   const buoys = [];
   for (let k = 0, bl = (RT.b1 - RT.b0 + N) % N; k <= bl; k += 18) {
     const i = (RT.b0 + k) % N, p = path[i], n = nrm[i];
-    for (const s of [-1, 1]) for (let o = 96; o > HALF; o -= 2) {
+    for (const s of [-1, 1]) for (let o = 122; o > HALF; o -= 2) {
       const x = Math.round(p.x + n.x * s * o), y = Math.round(p.y + n.y * s * o); if (x < 0 || y < 0 || x >= MW || y >= MH) continue;
       const j = y * MW + x; if (kind[j] !== KD.belt || ter[j] !== 17) continue;
       if (toVoid(x, y) > 3) { buoys.push({ x, y, s, k: k / 18 | 0 }); break; }
@@ -468,13 +491,13 @@ export function* paintSpace(S) {
   const [hx, hy] = def.hole, redPix = edgePix.filter(j => Math.hypot(j % MW - hx, (j / MW | 0) - hy) < def.holeR[1] + 20);
   const W = def.portals, ia = nearestIdx(path, W.a[0], W.a[1]), ib = nearestIdx(path, W.b[0], W.b[1]);
   // the ways of the computer cars: where each leaves the road (index) and its points
-  const lip = nearestIdx(path, C.lip, C.y), land = nearestIdx(path, C.x - C.r - 30, C.y);
+  const lip = nearestIdx(path, C.lip, C.y);
   const jumps = [{ x: C.lip, y: C.y, tx: -1, ty: 0, lo: -HALF + 2, hi: HALF - 2, vz: C.vz, g: C.g, soft: true, sfx: 'moonJump' }];
   return { jumps, pushes: [], alt: RT.alt, kind, narrowM: RT.narrowM, tube, t0: RT.t0, t1: RT.t1,
     glowPix, ringPix, redPix, fieldPix, lamps, nozzles, buoys, chunks: RT.chunks, b0: RT.b0, b1: RT.b1,
-    forks: RT.forks, detour: RT.detour, iDetour: nearestIdx(path, C.pts[0][0], C.pts[0][1]), bayPts: RT.bay, iBay: nearestIdx(path, def.bay.pts[0][0], def.bay.pts[0][1]),
-    lip, land, crater: C, rocks: def.belt.rocks,
-    iRing: nearestIdx(path, P.x + Math.cos(-97 * Math.PI / 180) * 246, P.y + Math.sin(-97 * Math.PI / 180) * 246), padOff: (W.a[0] - path[ia].x) * nrm[ia].x + (W.a[1] - path[ia].y) * nrm[ia].y,
+    forks: RT.forks, bayPts: RT.bay, iBay: nearestIdx(path, def.bay.pts[0][0], def.bay.pts[0][1]),
+    lip, crater: C, hall: def.bay.hall, impacts: def.impacts, gateArrows: def.portals.arrows, rocks: def.belt.rocks,
+    iRing: nearestIdx(path, P.x + Math.cos(-95 * Math.PI / 180) * 246, P.y + Math.sin(-95 * Math.PI / 180) * 246), padOff: (W.a[0] - path[ia].x) * nrm[ia].x + (W.a[1] - path[ia].y) * nrm[ia].y,
     portals: { ia, ib, a: { x: W.a[0], y: W.a[1] }, b: { x: path[ib].x, y: path[ib].y } },
     planet: P, inRing: RT.inRing, hole: def.hole, holeR: def.holeR, wheel: def.wheel, sat: def.sat, earth: def.earth, shuttle: def.shuttle };
 }

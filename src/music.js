@@ -426,19 +426,19 @@ const SPACE_DISCO = { bpm: 150, swing: 0,
   B: { ch: ['G', 'A', 'Fm', 'Bm', 'Em', 'A7', 'D', 'A7'], mel: mel([
     'D6:0:1 D6:2:1 B5:3:3 D6:6:2 G6:8:4 F#6:12:4', 'E6:0:1 E6:2:1 C#6:3:3 E6:6:2 A6:8:4 G6:12:2 E6:14:2', 'F#6:0:4 E6:4:2 C#6:6:2 A5:8:4 C#6:12:4', 'D6:0:4 C#6:4:2 B5:6:2 F#5:8:8',
     'E6:0:2 G6:2:2 B6:4:4 A6:8:2 G6:10:2 E6:12:4', 'C#6:0:2 E6:2:2 G6:4:4 F#6:8:2 E6:10:2 C#6:12:4', 'D6:0:3 F#6:3:3 A6:6:6 F#6:12:4', 'E6:0:2 C#6:2:2 A5:4:2 G5:6:2 E5:8:2 C#5:10:2 A4:12:4']) } };
-let dived = null;
 const spWarn = () => G.T && G.T.space && G.T.ev && G.T.ev.spHolePre;
 SONGS.space = { ...SPACE_DISCO,
   lead(M, m, t, d, sec) {
     const lap = raceLap();
-    M.lead(hz(m - 12), t, d); M.glock(hz(m), t, lap >= 2 ? .5 : 1);
+    M.lead(hz(m - 12), t, d); M.glock(hz(m), t); if (lap >= 2) M.glock(hz(m + 12), t + M.sd, .35); // (from lap 2 an echo an octave up: the song grows, it never thins out)
     if (sec === 'A' || lap >= LAPS) M.vocoder(hz(m - 24), t, d, ['a', 'e', 'a', 'e'][(m + Math.round(t * 4)) % 4]);
   },
   band(M, s, t, bi, ch, sec) {
-    const lap = raceLap(), dark = lap >= 2, last = lap >= LAPS, tones = [...ch.n, ...ch.n.map(m => m + 12)], w = spWarn();
-    if (w && dived !== w) { dived = w; M.dive(t); }
+    const lap = raceLap(), dark = lap >= 2, last = lap >= LAPS, tones = [...ch.n, ...ch.n.map(m => m + 12)], w = spWarn(), roll = w && w.t < 2.4;
+    // the black hole announces itself: a drum roll that climbs on top of the beat (never a break or a glide down, that sounded like the music dying)
+    if (roll) M.blip(hz(57 + Math.round(w.t * 5)), t);
     M.arp(hz(tones[s % 8] + 12), t); if (last) M.arp(hz(tones[(s + 4) % 8] + 24), t + M.sd / 2);
-    if (s % 4 === 0) { M.pumpPad(ch.n, t, dark ? 600 : 1300); if (dark && s === 0) M.pumpPad(ch.n.map(m => m - 12), t, 380); }
+    if (s % 4 === 0) { M.pumpPad(ch.n, t, dark ? 1000 : 1300); if (dark && s === 0) M.pumpPad(ch.n.map(m => m - 12), t, 380); }
     if (s % 2 === 0) M.bassDisco(hz(ch.r + ((s >> 1) % 2 ? 12 : 0)), t, M.sd * 1.8);
     if (s % 4 === 0) M.kick(t);
     if (s === 4 || s === 12) M.clap(t);
@@ -515,12 +515,12 @@ export const Music = {
   tick() {
     const A = AU.a; if (!A || A.state !== 'running') return;
     if (this.next < A.currentTime - .2) this.next = A.currentTime + .05; // tab was asleep: skip instead of piling up
-    while (this.next < A.currentTime + .15) {
+    while (this.next < A.currentTime + .25) { // (far enough ahead for a slow frame)
       if (this.want !== this.cur && this.step % 4 === 0) {
         this.cur = this.want; this.song = SONGS[this.cur]; this.sd = 60 / this.song.bpm / 4; this.step = 0; this.up = 0;
         this.dly.delayTime.setValueAtTime(this.sd * 3, this.next);
       }
-      this.play(this.step, this.next); this.next += this.sd; this.step++;
+      const step = this.step++, at = this.next; this.next += this.sd; this.play(step, at); // (counted on first: a fault in one note never stops the song)
     }
   },
   level() {
@@ -637,7 +637,7 @@ export const Music = {
   crickets(t, d) { for (let i = 0; i < 6; i++) noise({ at: t + i * d / 6, type: 'bandpass', f: 4500, q: 8, a: .01, d: .05, vol: .02, dest: this.out }); },
   gong(t) { synth({ at: t, f: 98, parts: [['sine', 1, 1], ['sine', 2.7, .5], ['sine', 5.1, .25]], a: .01, d: 2.2, vol: .08, dest: this.out }); },
   // space: a vocoder (a saw through two formant filters, a vowel per note, an "s" at the start), sci-fi blips, pads that pump with the kick,
-  // the dive when the black hole opens
+
   vocoder(f, t, d, vow) {
     const F = { a: [730, 1090], e: [530, 1840] }[vow] || [600, 1200];
     for (const [k, v] of [[0, .05], [1, .035]]) synth({ at: t, f, parts: [['sawtooth', 1, .7], ['sawtooth', 1, .5, 8]], a: .03, hold: Math.max(0, d * .7), d: .1, vol: v, ft: 'bandpass', lp: F[k], q: 6, dest: this.leadBus });
@@ -645,7 +645,6 @@ export const Music = {
   },
   blip(f, t) { voice({ at: t, type: 'square', f, to: f * 2, a: .002, d: .06, vol: .03, lp: 5000, dest: this.out }); voice({ at: t + .07, type: 'sine', f: f * 1.5, to: f * .75, a: .002, d: .06, vol: .03, dest: this.out }); },
   pumpPad(ns, t, lp) { for (const m of ns) synth({ at: t + this.sd * .5, f: hz(m), parts: [['sawtooth', 1, .5, -7], ['sawtooth', 1, .5, 7]], a: this.sd * 1.2, hold: this.sd, d: this.sd * .8, vol: .016, lp, dest: this.out }); },
-  dive(t) { voice({ at: t, type: 'sawtooth', f: 880, to: 55, a: .05, hold: .4, d: 1.2, vol: .07, lp: 1600, dest: this.out }); noise({ at: t, type: 'bandpass', f: 3000, to: 120, a: .1, hold: .4, d: 1.2, vol: .08, q: 2, dest: this.out }); },
   // rainbow: synth bells (glassy partials, a long ring, into the delay), a pumping bass that ducks under the kick (v)
   bellLead(f, t, d, v = 1) { synth({ at: t, f, parts: [['sine', 1, 1], ['sine', 2, .35], ['sine', 3.01, .16], ['triangle', 4.2, .06]], a: .003, d: Math.max(.45, d * 1.4), vol: .075 * v, dest: this.leadBus }); },
   bassPump(f, t, d, v = 1) { synth({ at: t + this.sd * .08, f, parts: [['sawtooth', 1, .7], ['square', .5, .35]], a: this.sd * .25, d, vol: .14 * v, lp: 1200, lpTo: 300, dest: this.out }); },

@@ -379,35 +379,39 @@ const TRACK_DEFS = [
     trees: [[618, 470, -1, 'c'], [470, 632, 1, 'c'], [292, 800, -1, 'c'], [1590, 720, -1, 'p'], [1598, 480, 1, 'p'], [1500, 230, -1, 'p']],
     crocs: [[862, 1012], [932, 916], [676, 994], [745, 926]], camp: [120, 760], heads: [[40, 140], [1662, 1112], [36, 1112], [1662, 170]], signs: [1120, 1000],
     monkeys: [[1010, 340], [1480, 700], [720, 470], [1660, 620]] },
-  // Weltall Rev 2 (plaene/WELTALL_REV2.md): the orbit. Out of the hangar of the station (the start, gravity) north, through the glass tube onto the
-  // platforms in zero gravity (a hairpin loop round the satellite with force fields at its bends; two forks: a narrow grating bridge or a wide platform round a bow), in a wide curve round the ringed planet (its ring
-  // is an open field of ice dust: the further in, the shorter, the harder the pull and the bigger the swing-by), west through the asteroid field (or
-  // into the wormhole at its mouth, out on the moon), over the moon with the long jump over the big crater (little gravity) or round its rim, and
-  // north into the hangar past the decontamination bay (it washes). The black hole opens in the void in the middle (see spacemap.js, space.js).
+  // Weltall Rev 3 (plaene/WELTALL_REV2.md, "Nacharbeit"): the orbit. Out of the hangar of the station (the start, gravity) north, through the glass tube
+  // onto the platforms in zero gravity (a hairpin loop round the satellite with force fields at its bends; two forks: a narrower grating bridge or a wide
+  // platform round a gentle bow), in a wide curve round the ringed planet (its ring is a sickle of ice inside the road: shorter and faster, a swing-by at
+  // its end), west through the asteroid field (three lanes between big asteroids, or the wormhole gate at its mouth, out on the moon), over the moon with
+  // the long jump over the big crater (little gravity) and north into the hangar; the decontamination hall (it washes) stands on a loop of its own outside
+  // the last bend. The black hole opens at the top edge of the asteroid field; meteorites strike and leave moon dust on the road (spacemap.js, space.js).
   // station = the deck [x0, y0, x1, y1]; modules, tower = boxes on it [x, y, w, h]; shuttle = docked [x, y]; tube = the glass tube from [x, y] to
-  // [x, y]; wheel = the turning ring of the station [x, y, r]; bay = the decontamination bay (points, half width, sign [x, y]); forks = narrow
-  // bridge on the road from [x, y] to [x, y] (half width) or the wide way (points, half width); planet = middle, radius, the ring (inner, outer
-  // radius), the angle where its inner edge turns into a tangent, ice chunks; belt = the asteroid field round the road from [x, y] to [x, y] (half
-  // width), its asteroids [x, y, r], moon dust in hollows [x, y, rx, ry]; portals = the wormhole: its little platform [x, y, r] and where you come
-  // out on the road [x, y]; hole = the black hole [x, y] and its reach [lap 2, last lap] (event schwarzesloch); moon = [x, y, r]; crater = the big
-  // crater with the jump (lip x, speed upwards, gravity) and the way round its rim; craters = small ones [x, y, r, dusty]; fields = force fields
-  // outside sharp bends [x, y, half length in steps]; sat, flag, lander, buggy = [x, y]; earth = [x, y, r]
-  { name: 'WELTALL', rev: 2, seed: 12, W: 1700, H: 1000, theme: 'weltall', song: 'space', events: ['asteroiden', 'schwarzesloch'], wall: [], wash: null, space: true,
-    poly: [[150, 480, 0], [150, 70, 70], [460, 70, 60], [460, 380, 60], [720, 380, 60], [720, 70, 60], [1000, 70, 70], [1110, 225, 60], ...ARC(1390, 470, 245, -90, 90, 6), [1250, 800, 80], [740, 800, 70], [640, 880, 60], [150, 880, 80]],
+  // [x, y]; wheel = the turning ring of the station [x, y, r]; bay = the way through the decontamination hall (points, half width; hall = its inside
+  // [x0, y0, x1, y1], arrows = where along the way (share), sign [x, y]); forks = narrow bridge on the road from [x, y] to [x, y] (half width; it narrows
+  // softly) or the wide way (points, half width); planet = middle, radius, ring [inner, outer radius], lane = radius of the ring lane, chunks of ice
+  // [degrees, radius, r], exit = golden chevrons (degrees); belt = the asteroid field round the road from [x, y] to [x, y] (half width), its asteroids
+  // [x, y, r]; portals = the wormhole: its gate [x, y, r of the platform], where you come out on the road [x, y], arrows towards it; hole = the black hole
+  // [x, y] and its reach [lap 2, last lap] (event schwarzesloch); moon = [x, y, r]; crater = the big crater with the jump (lip x, speed upwards,
+  // gravity); craters = small ones [x, y, r]; impacts = where meteorites strike (event asteroiden): the spot, half length of the dust along the road,
+  // side (0 = right across, 1 = only the half of the road it lies on), the lap; fields = force fields outside sharp bends [x, y, half length in steps];
+  // sat, flag, lander, buggy = [x, y]; earth = [x, y, r]
+  { name: 'WELTALL', rev: 3, seed: 12, W: 1700, H: 1000, theme: 'weltall', song: 'space', events: ['asteroiden', 'schwarzesloch'], wall: [], wash: null, space: true,
+    poly: [[150, 480, 0], [150, 70, 70], [460, 70, 60], [460, 380, 60], [800, 380, 60], [800, 70, 60], [985, 70, 70], [1080, 225, 70], ...ARC(1390, 470, 245, -90, 90, 6), [1250, 800, 80], [740, 800, 70], [640, 880, 60], [150, 880, 80]],
     mud: [], water: [], ponds: [],
     boostAt: [[280, 70]],
     station: [40, 140, 270, 820], tube: [[150, 150], [400, 70]], wheel: [345, 300, 50],
     modules: [[50, 160, 40, 90], [50, 280, 40, 130], [50, 440, 40, 160], [196, 180, 58, 70], [196, 560, 58, 100], [196, 690, 58, 105]], tower: [196, 280, 58, 110], shuttle: [228, 470],
-    bay: { pts: [[150, 800, 0], [92, 770, 30], [92, 690, 30], [150, 650, 0]], half: 17, sign: [54, 788] },
-    forks: [{ from: [535, 380], to: [645, 380], half: 12, pts: [[505, 380, 0], [545, 490, 40], [635, 490, 40], [675, 380, 0]], wide: 24 },
-      { from: [1185, 225], to: [1320, 225], half: 12, pts: [[1140, 225, 0], [1190, 125, 40], [1300, 125, 40], [1360, 225, 0]], wide: 24 }],
-    planet: { x: 1390, y: 470, r: 95, ring: [120, 212], tangent: 55, chunks: 11 },
-    belt: { from: [1300, 775], to: [745, 800], half: 88, rocks: [[1150, 858, 21], [1040, 745, 22], [960, 858, 25], [880, 742, 19], [790, 852, 18]], dust: [[1080, 798, 26, 13], [925, 806, 26, 13]] },
-    portals: { a: [1200, 718, 26], b: [590, 880] }, hole: [960, 560], holeR: [300, 360],
-    moon: [330, 1180, 440], crater: { x: 430, y: 880, r: 66, lip: 506, vz: 110, g: 150, pts: [[565, 880, 0], [540, 975, 40], [330, 975, 40], [300, 880, 0]], half: 15 },
-    craters: [[255, 955, 24, 1], [620, 965, 18, 0], [85, 975, 16, 0]],
-    fields: [[460, 70, 34], [460, 380, 30], [720, 380, 30], [720, 70, 30], [1000, 70, 24], [1110, 225, 16], [740, 800, 18]],
-    sat: [590, 215], flag: [205, 945], lander: [80, 930], buggy: [660, 945], earth: [1620, 960, 130] },
+    bay: { pts: [[326, 880, 0], [250, 966, 50], [84, 966, 32], [76, 800, 40], [150, 712, 0]], half: 17, hall: [128, 948, 224, 984], arrows: [.09, .15, .21], sign: [316, 924] },
+    forks: [{ from: [528, 380], to: [732, 380], half: 20, pts: [[498, 380, 0], [566, 445, 60], [694, 445, 60], [778, 372, 0]], wide: 25 },
+      { from: [1146, 225], to: [1334, 225], half: 20, pts: [[1112, 225, 0], [1180, 160, 60], [1300, 160, 60], [1400, 222, 0]], wide: 25 }],
+    planet: { x: 1390, y: 470, r: 95, ring: [130, 212], lane: 165, chunks: [[-42, 203, 8], [-14, 205, 9], [14, 205, 8], [42, 203, 9]], exit: [66, 74, 82, 90] },
+    belt: { from: [1310, 775], to: [745, 800], half: 114, rocks: [[1130, 746, 20], [1136, 862, 21], [944, 866, 23], [768, 744, 18], [776, 862, 18]] },
+    portals: { a: [1192, 698, 34], b: [590, 880], arrows: [[1262, 738], [1246, 729], [1230, 720]] }, hole: [962, 700], holeR: [300, 360],
+    moon: [330, 1180, 440], crater: { x: 430, y: 880, r: 66, lip: 506, vz: 110, g: 150 },
+    craters: [[414, 976, 15], [540, 962, 20], [468, 786, 11], [612, 948, 12], [306, 768, 9]],
+    impacts: [{ x: 1226, y: 792, L: 44, side: 0, lap: 1 }, { x: 226, y: 854, L: 52, side: 1, lap: 1 }, { x: 630, y: 380, L: 60, side: 0, lap: 2 }, { x: 766, y: 348, L: 48, side: 1, lap: 3 }, { x: 1042, y: 818, L: 42, side: 0, lap: 3 }, { x: 1000, y: 100, L: 48, side: 1, lap: 3 }],
+    fields: [[474, 110, 58], [460, 380, 30], [800, 380, 30], [800, 70, 30], [985, 70, 24], [1080, 225, 16], [740, 800, 18]],
+    sat: [630, 215], flag: [300, 822], lander: [346, 800], buggy: [668, 948], earth: [1620, 960, 130] },
   // Süßigkeitenland Rev 2 (plaene/SUESS_REV2.md): the land round the chocolate mountain. From the gingerbread village (the start straight on the
   // left, north) through the lollipop forest (an open field of icing, three caramel brooks run into ponds across it, gummy-bear trampolines throw
   // you over them), east through the caramel moor on the cookie road (or round it on the brittle lane), up the candyfloss pass on the west flank
