@@ -413,20 +413,22 @@ const TRACK_DEFS = [
   // you over them), east through the caramel moor on the cookie road (or round it on the brittle lane), up the candyfloss pass on the west flank
   // of the mountain, over the chocolate river under its source (the waffle bridge down in the dip, or straight on over the springy marshmallows),
   // down into the sweet factory (conveyor belts and the sweet press, or the maintenance walk beside them), west over the brittle bridge, through the
-  // fizz field (fizz pads behind bubblegum), round the gingerbread village past the lemonade bay (it washes) to the line. The chocolate comes out of the fountain on the summit,
+  // fizz field (fizz pads behind bubblegum), round two giant cakes, then the gingerbread village: round its square past a
+  // fizz pad and the lemonade bay (it washes), or straight on through the bakers' lane (short: caramel, a rolling pin), to the line. The chocolate comes out of the fountain on the summit,
   // runs down to the lake in the middle (nobody cuts across) and out at the bottom edge (see suessmap.js, suess.js).
   // mountain = [x, y, r] (the fountain on the summit); rivers = the river from the source, the lake, its way to the bottom edge (deep chocolate);
   // stones = the marshmallows; stonePath = the liquorice path over them (points, half width); forest = the open field round the road from [x, y]
   // to [x, y] (its half width r; ridges = hedges reaching in from the edge between the bends [x0, y0, x1, y1, half width]), brooks = caramel brooks (share of the field; each comes from the narrower side); moor = the caramel moor [x, y, rx, ry],
   // spur = the brittle lane round it (points, half width); pass, descent = the slope [from, to, push]; factory = its footprint, the maintenance walk,
-  // belts [x0, y0, x1, y1, push x, push y], the press [x, y]; fizz = fizz pads [x, y, side] (bubblegum lies in front of each), gum = more
-  // bubblegum [x, y]; bay = the lemonade bay (points, half width, fountain [x, y]); streams = the chocolate streams of the event schoko (points,
+  // belts [x0, y0, x1, y1, push x, push y], the press [x, y]; fizz = fizz pads [x, y, side, 1 = no gum] (bubblegum lies in front of the others), gum = more
+  // bubblegum [x, y]; cakes = the giant cakes [x, y, r]; bay = the lemonade bay (points, half width, the wash [x, y], glass = where the lemonade comes from); lane = the
+  // bakers' lane (points, half width, cara = caramel from x to x, pin = the rolling pin: x, from y to y, half width, its strip as a box); streams = the chocolate streams of the event schoko (points,
   // half width; they run down the rills and pool on one side of the road); clouds = where the candyfloss clouds drift [x0, y0, x1, y1] (event
   // zuckerwatte), machine = the candyfloss machine [x, y]; houses = gingerbread houses [x, y, w, h]; men = gingerbread men walking [x, y, x, y];
-  // donuts, lamps, bears = [x, y]; fence = the candy-cane fences of the village, each from [x, y] to [x, y] (solid); monster = the cookie monster in the moor [x, y]; candyBow = the candy rainbow [x, y, radius] (a picture; not `rainbow`: that flag builds the rainbow track); signs = [x, y, kind]
-  { name: 'SUESS', rev: 2, seed: 13, W: 1500, H: 1000, theme: 'suess', song: 'candy', events: ['schoko', 'zuckerwatte'], wall: [], wash: null, suess: true,
+  // donuts, lamps, bears = [x, y]; fence = the candy-cane fences of the village, each a line of points (solid, beside the houses); signs = signposts [x, y of the board, kind] (beside the road, test/tracks.test.js); monster = the cookie monster in the moor [x, y]; candyBow = the candy rainbow [x, y, radius] (a picture; not `rainbow`: that flag builds the rainbow track); signs = [x, y, kind]
+  { name: 'SUESS', rev: 3, seed: 13, W: 1500, H: 1000, theme: 'suess', song: 'candy', events: ['schoko', 'zuckerwatte'], wall: [], wash: null, suess: true,
     poly: [[120, 600, 0], [120, 470, 60], [420, 410, 90], [210, 260, 90], [420, 110, 70], [720, 110, 80], [880, 290, 60], [935, 450, 40], [1065, 450, 40], [1120, 310, 60],
-      [1300, 360, 60], [1300, 920, 80], [480, 920, 60], [480, 690, 60], [260, 690, 60], [260, 920, 50], [120, 920, 50]],
+      [1300, 360, 60], [1300, 920, 80], [1155, 920, 45], [1095, 765, 42], [1025, 765, 42], [968, 920, 38], [480, 920, 60], [480, 690, 60], [260, 690, 60], [260, 920, 50], [120, 920, 50]],
     mud: [], water: [], ponds: [],
     mountain: [1010, 128, 150],
     rivers: [[[1010, 140, 7], [1020, 180, 9], [998, 222, 11], [1014, 266, 14], [1004, 322, 20], [1002, 385, 18], [1000, 445, 19], [962, 505, 24], [905, 565, 34]],
@@ -437,16 +439,20 @@ const TRACK_DEFS = [
     pass: [[724, 114], [876, 286], -38], descent: [[1124, 312], [1292, 372], 30],
     factory: { rect: [1160, 440, 1440, 850], way: { pts: [[1300, 468, 0], [1212, 508, 26], [1212, 786, 26], [1300, 826, 0]], half: 15 },
       belts: [[1270, 470, 1330, 578, 0, 50], [1270, 596, 1330, 640, -48, 0], [1270, 660, 1330, 812, 0, 50], [1197, 600, 1227, 700, 0, -42]], press: [1300, 736] },
-    fizz: [[780, 920, 1], [610, 920, -1]], gum: [[1040, 906], [700, 934], [1300, 882], [480, 800]],
-    bay: { pts: [[452, 690, 0], [418, 648, 26], [318, 648, 26], [288, 690, 0]], half: 15, fount: [368, 648] },
+    fizz: [[780, 920, 1], [480, 762, -1, 1]], gum: [[1060, 771], [700, 934], [1300, 882], [494, 806]], cakes: [[1060, 893, 40], [1060, 829, 22]],
+    bay: { pts: [[476, 704, 0], [446, 626, 34], [296, 626, 34], [266, 704, 0]], half: 15, fount: [368, 626], glass: [368, 566] },
+    lane: { pts: [[566, 920, 0], [196, 920, 0]], half: 18, cara: [[274, 343], [401, 470]], pin: { x: 372, y0: 880, y1: 960, hw: 17, box: [350, 862, 394, 978] } },
     streams: [[[[996, 142], [950, 152], [900, 166], [850, 180], [812, 192], [836, 222], [864, 254]], 15], [[[1024, 142], [1070, 182], [1120, 236], [1165, 285], [1196, 318], [1232, 326], [1264, 334]], 15],
       [[[598, 626], [548, 576], [500, 520], [452, 470], [404, 430]], 16]],
     clouds: [[40, 140, 520, 500], [400, 24, 740, 196]], machine: [688, 246],
-    fence: [[[160, 628], [560, 618]], [[188, 640], [188, 884]], [[292, 886], [448, 886]], [[150, 981], [600, 981]]], houses: [[166, 660, 44, 40], [166, 735, 44, 40], [166, 810, 44, 40], [312, 742, 52, 42], [376, 812, 50, 40]],
-    men: [[221, 655, 221, 875], [300, 728, 440, 728]],
-    donuts: [[40, 40], [1462, 40], [1462, 962], [60, 120]], lamps: [[640, 962], [840, 962], [1060, 962], [1230, 880], [176, 520], [520, 760]],
-    bears: [[760, 300], [600, 270], [1100, 560], [1080, 820], [460, 640], [330, 780], [1460, 300], [1460, 600]],
-    monster: [600, 50], candyBow: [1350, 240, 80], signs: [[430, 160, 'moor'], [1256, 410, 'factory'], [900, 340, 'stones']] },
+    fence: [[[160, 590], [558, 590]], [[221, 590], [221, 862], [204, 881]], [[944, 606], [1160, 612]],
+      [[297, 876], [297, 738], [308, 727], [432, 727], [443, 738], [443, 876], [450, 898], [394, 898], [394, 862], [350, 862], [350, 898], [291, 898], [297, 876]],
+      [[566, 958], [520, 956], [492, 945], [394, 942], [394, 978], [350, 978], [350, 942], [254, 943], [232, 954], [196, 958]]],
+    houses: [[160, 660, 44, 40], [160, 735, 44, 40], [160, 810, 44, 40], [312, 742, 52, 42], [380, 788, 50, 40]],
+    men: [[308, 846, 432, 846], [536, 690, 536, 836]],
+    donuts: [[40, 40], [1462, 40], [1462, 962], [60, 120]], lamps: [[640, 962], [840, 962], [1060, 962], [1230, 880], [166, 608], [520, 760]],
+    bears: [[760, 300], [600, 270], [1100, 560], [960, 700], [520, 566], [330, 826], [1460, 300], [1460, 600]],
+    monster: [600, 50], candyBow: [1350, 240, 80], signs: [[502, 208, 'moor'], [1344, 394, 'factory'], [826, 344, 'stones'], [548, 838, 'dorf'], [506, 632, 'wash']] },
   // Spielzimmer Rev 2 (plaene/SPIELZIMMER_REV2.md): the kids' room as a room (walls all round, the toy car is small, the furniture huge). Start on
   // the printed road of the play mat (north), the parquet corner, east over the wooden train, then the fork: up the ramp of books onto the bed
   // (over the duvet with its folds, round to the pillows, the pillow throws you over the gap onto the desk) or under the bed (dark, dust, boxes,

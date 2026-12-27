@@ -9,7 +9,8 @@ import { edgeCircles, smin, stampWay } from './kit.js';
 // into ponds, gummy-bear trampolines throw you over them), the caramel moor (the cookie road through it, the brittle lane round it), the
 // candyfloss pass up the west flank of the mountain, the dip with the waffle bridge (or straight on over the marshmallows: they bounce), the
 // descent into the sweet factory (conveyor belts and the press on the fast way, the maintenance walk beside it), the brittle bridge, the fizz
-// field and the lemonade bay to the line.
+// field, then the village: the long way round the square (a fizz pad, the lemonade bay that washes) or straight on through the bakers' lane (short,
+// but caramel lies in it and a rolling pin rolls across), and the line.
 // Contrast (the user's note on the prototype): what is clean to drive is dark (liquorice, the cookie road, the brittle lane) or very light (the
 // icing of the forest, the tiles of the factory); everything sticky is a middle amber (caramel) or loud pink (bubblegum) with a dark rim and
 // glossy streaks; flat chocolate is milk brown with a cream rim. Nothing golden lies on golden brown.
@@ -18,7 +19,7 @@ import { edgeCircles, smin, stampWay } from './kit.js';
 // you leave it), 112 bubblegum (holds you), 113 conveyor belt (the push comes from `pushes`), 114 marshmallow (springy stones).
 export const ICING = 110, CARA = 111, GUM = 112, BELT = 113, MARSH = 114;
 // what a pixel is for the painting (kind)
-export const KR = { mtn: 1, slope: 2, hedge: 3, fwall: 4, floor: 5, grate: 6, cookie: 7, island: 8, spur: 9, path: 10, bay: 11, cascade: 12, rill: 13, spring: 14 };
+export const KR = { mtn: 1, slope: 2, hedge: 3, fwall: 4, floor: 5, grate: 6, cookie: 7, island: 8, spur: 9, path: 10, bay: 11, cascade: 12, rill: 13, spring: 14, lane: 15, dough: 16 };
 
 const K = Object.fromEntries(Object.entries({
   lic: '#2a2028', lic1: '#241b22', lic2: '#30262e', licE: '#0e080c', licH: '#5e4e5c', licH2: '#7a6a78', dash: '#fff4fa',
@@ -46,6 +47,8 @@ const LOLLI = [['#ff4d6d', '#ffffff'], ['#ffd93d', '#ff9f43'], ['#6bcb77', '#fff
 const GLASS = [['#ff9ccb', '#ffd0e6'], ['#9ce6d8', '#d4f6ee']].map(p => p.map(hex));
 // the gummy bears (trampolines and decoration)
 export const BEARS = ['#ff4d4d', '#ffb02e', '#ffe14d', '#5ad15a', '#ffffff', '#ff7ab8'];
+// the trampolines: strong dark colours only (they lie on very light icing, 1S13-15): [body, dark, light]
+export const TRAMPS = [['#e0203c', '#7a0a1e', '#ff8a96'], ['#0f9a4a', '#04491f', '#6fe39a'], ['#6a35d0', '#2f1266', '#b79bff']];
 
 // the sprinkles of the icing: one tile of 64 x 64 (colour number + 1, 0 = none), made once, looked up per pixel (fast)
 let TILE = null;
@@ -58,6 +61,9 @@ function sprinkleTile() {
   }
   return TILE;
 }
+
+// size of the boards of the signposts (without the post, 10 px)
+export const SIGN = { moor: [26, 22], factory: [26, 22], stones: [26, 22], dorf: [44, 30], wash: [32, 26] };
 
 const segD = (x, y, ax, ay, bx, by) => { const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1, t = clamp(((x - ax) * dx + (y - ay) * dy) / l2, 0, 1); return Math.hypot(x - ax - dx * t, y - ay - dy * t); };
 const inBox = (x, y, MW, MH) => x >= 0 && y >= 0 && x < MW && y < MH;
@@ -128,16 +134,17 @@ export function* suessTerrain(S) {
       if (dC[k] > F.r + 50) continue;
       const f = wall0(x, y, k);
       if (kind[j] === KR.spur || spurNear[j]) continue;
-      if (f > 0) { ter[j] = ICING; alt[j] = 1; fieldM[j] = 1; continue; }
-      if (dist[j] < HALF) continue;
-      if (f > -16 && ter[j] === 0) kind[j] = KR.hedge;
+      if (dist[j] < HALF && (S.near[j] - iF1 + N) % N < 120) continue; // (from here on the road is the cookie road)
+      if (f > 0 || dist[j] < HALF) { ter[j] = ICING; alt[j] = 1; fieldM[j] = 1; continue; } // (the road is icing even where a bar of the hedge ends beside it)
+      if (f > -16 && ter[j] === 0 && !(x > F.to[0] + 78 && y > F.to[1] && y < F.to[1] + 50)) kind[j] = KR.hedge; // (no splinter of the hedge between the cookie road and the brittle lane)
     }
   }
   const hedgeWalls = edgeCircles((x, y) => !inBox(x, y, MW, MH) || kind[y * MW + x] !== KR.hedge, bx0, by0, bx1, by1, 4, 4, 5);
   yield;
 
   // ----- three caramel brooks across the field: from a caramel spring at the hedge over the line into a pond just past it; on the far side of the
-  // pond the icing stays clean (the longer line); a gummy-bear trampoline on the line and one further up the brook throw you over -----
+  // pond the icing stays clean (the longer line, marked by a row of sugar pearls); a gummy-bear trampoline on the line throws you over. Only one: the
+  // spring side is the inner, shorter side of the bend and at most 64 px wide, a trampoline there would leave no reason to take any other line (1S13-8) -----
   const jumps = [], brooks = [];
   def.brooks.forEach((t, b) => {
     const i = (iF0 + Math.round(t * nF)) % N, p = path[i], tg = tan[i], nm = nrm[i];
@@ -147,21 +154,20 @@ export function* suessTerrain(S) {
     const side = ext(1) < ext(-1) ? 1 : -1, eS = ext(side), eO = ext(-side), wo = side * (eS + 10);
     const pts = []; for (let q = 0; q <= 6; q++) { const o = wo + (-side * 8 - wo) * q / 6, a = Math.sin(q * 1.3 + b * 2.1) * 7 * Math.min(1, Math.abs(o) / 50); pts.push([...at(o, a), 12]); }
     const pond = at(-side * 22, 0);
-    stampWay(pts, 9, j => { if (ter[j] === ICING) { ter[j] = CARA; brookM[j] = 1; } else if (kind[j] === KR.hedge) kind[j] = KR.spring; }, MW, MH);
+    const flow = stampWay(pts, 12, j => { if (ter[j] === ICING) { ter[j] = CARA; brookM[j] = 1; } else if (kind[j] === KR.hedge) kind[j] = KR.spring; }, MW, MH);
     for (let y = Math.floor(pond[1] - 26); y <= pond[1] + 26; y++) for (let x = Math.floor(pond[0] - 26); x <= pond[0] + 26; x++) {
       if (!inBox(x, y, MW, MH)) continue;
       const j = y * MW + x, dx = x + .5 - pond[0], dy = y + .5 - pond[1], a = dx * tg.x + dy * tg.y, c = dx * nm.x + dy * nm.y;
       if ((a / 18) ** 2 + (c / 18) ** 2 < .82 + .36 * vnoise(x * .12, y * .12, sd + 8 + b) && ter[j] === ICING) { ter[j] = CARA; brookM[j] = 1; }
     }
-    // the trampolines: in front of the brook where it crosses the line, and further up if there is room (the height does not depend on the speed)
-    const tramp = (o, k) => {
-      let a0 = 0, bd = 1e9; for (const q of pts) { const c = (q[0] - p.x) * nm.x + (q[1] - p.y) * nm.y; if (Math.abs(c - o) < bd) { bd = Math.abs(c - o); a0 = (q[0] - p.x) * tg.x + (q[1] - p.y) * tg.y; } }
-      const [x, y] = at(o, a0 - 22);
-      jumps.push({ x, y, tx: tg.x, ty: tg.y, lo: -18, hi: 18, vz: 118, bear: BEARS[(b * 2 + k) % BEARS.length], sq: 0, o, brook: b });
-      return o;
-    };
-    const tr = [tramp(0, 0)]; if (eS > 64) tr.push(tramp(side * Math.min(52, eS - 26), 1));
-    brooks.push({ i, side, tramps: tr, clean: -side * clamp((44 + eO) / 2, 46, eO - 16), spring: at(side * (eS + 4), 0), pond });
+    // the trampoline: in front of the brook where it crosses the line (the height does not depend on the speed)
+    let a0 = 0, bd = 1e9; for (const q of pts) { const c = (q[0] - p.x) * nm.x + (q[1] - p.y) * nm.y; if (Math.abs(c) < bd) { bd = Math.abs(c); a0 = (q[0] - p.x) * tg.x + (q[1] - p.y) * tg.y; } }
+    const [jx, jy] = at(0, a0 - 28), clean = -side * clamp((44 + eO) / 2, 46, eO - 16);
+    jumps.push({ x: jx, y: jy, tx: tg.x, ty: tg.y, lo: -19, hi: 19, vz: 118, bear: b, sq: 0, brook: b });
+    // the pearls: from the line round the pond and back to it
+    const pearls = [];
+    for (let q = -46; q <= 40; q += 5) { const i2 = (i + q + N) % N, f = Math.sin(clamp((q + 46) / 86, 0, 1) * Math.PI), o = clean * Math.min(1, f * 1.25), x = path[i2].x + nrm[i2].x * o, y = path[i2].y + nrm[i2].y * o, j = Math.round(y) * MW + Math.round(x); if (Math.abs(o) > 8 && ter[j] === ICING) pearls.push([Math.round(x), Math.round(y)]); }
+    brooks.push({ i, side, clean, eS, spring: at(side * (eS + 4), 0), pond, flow, pearls });
   });
   yield;
 
@@ -171,7 +177,7 @@ export function* suessTerrain(S) {
     const x = bx0 + (hash(t, 1, sd + 9) * BW | 0), y = by0 + (hash(t, 2, sd + 9) * BH | 0), k = (y - by0) * BW + x - bx0, j = y * MW + x, rr = 8 + (hash(t, 3, sd + 9) * 3 | 0);
     if (!fieldM[j] || nI[k] < 10 || nI[k] > nF - 10 || dC[k] < HALF + rr + 8 || wall0(x, y, k) < rr + 10) continue;
     let bad = false; for (let dy = -rr - 8; dy <= rr + 8 && !bad; dy += 4) for (let dx = -rr - 8; dx <= rr + 8; dx += 4) { const q = (y + dy) * MW + x + dx; if (!inBox(x + dx, y + dy, MW, MH) || brookM[q]) { bad = true; break; } }
-    if (bad || lollis.some(l => Math.hypot(l.x - x, l.y - y) < 50) || jumps.some(J => Math.hypot(J.x - x, J.y - y) < 40)) continue;
+    if (bad || lollis.some(l => Math.hypot(l.x - x, l.y - y) < 50) || jumps.some(J => Math.hypot(J.x - x, J.y - y) < 40) || brooks.some(B => B.pearls.some(q => Math.hypot(q[0] - x, q[1] - y) < rr + 20))) continue; // (nothing solid on the clean way round a pond)
     lollis.push({ x, y, r: rr, k: lollis.length });
   }
   yield;
@@ -212,14 +218,23 @@ export function* suessTerrain(S) {
   // ----- the lemonade bay beside the bottom straight (it washes, see paint) -----
   const bayPts = stampWay(def.bay.pts, def.bay.half, j => { if (dist[j] >= HALF && ter[j] === 0) { ter[j] = 1; kind[j] = KR.bay; alt[j] = 1; } }, MW, MH);
 
-  // ----- the fizz field: fizz pads on one half of the road, bubblegum in front of each (pads behind gum, Grundsatz 12); more gum spots -----
+  // ----- the bakers' lane of the village: straight on where the road turns off round the square. Short, but sticky: caramel over its whole width in two
+  // places, and between them the strip of dough the rolling pin rolls over (suess.js); fences on both sides, a pocket at each end of the strip -----
+  const LA = def.lane, [qx0, qy0, qx1, qy1] = LA.pin.box;
+  const lanePts = stampWay(LA.pts, LA.half, j => { if (dist[j] >= HALF && ter[j] === 0) { ter[j] = 1; kind[j] = KR.lane; alt[j] = 1; } }, MW, MH);
+  for (const [x0, x1] of LA.cara) for (let y = LA.pts[0][1] - LA.half; y <= LA.pts[0][1] + LA.half; y++) for (let x = x0 - 6; x <= x1 + 6; x++) {
+    const j = y * MW + x, w = (vnoise(x * .1, y * .1, sd + 15) - .5) * 12; if (kind[j] === KR.lane && x > x0 + w && x < x1 + w) ter[j] = CARA;
+  }
+  for (let y = qy0; y <= qy1; y++) for (let x = qx0; x <= qx1; x++) { const j = y * MW + x; if (ter[j] === 0 || kind[j] === KR.lane) kind[j] = KR.dough; }
+
+  // ----- the fizz field: fizz pads on one half of the road, bubblegum in front of each (pads behind gum, Grundsatz 12; the one at the village has none: it is the reward for the long way); more gum spots -----
   const gum = [], pads = [];
   const spot = (cx, cy, r) => { for (let y = Math.floor(cy - r - 2); y <= cy + r + 2; y++) for (let x = Math.floor(cx - r - 2); x <= cx + r + 2; x++) { const j = y * MW + x; if (inBox(x, y, MW, MH) && ter[j] === 1 && Math.hypot(x + .5 - cx, y + .5 - cy) < r + (vnoise(x * .3, y * .3, sd + 13) - .5) * 3) ter[j] = GUM; } gum.push([cx, cy]); };
-  for (const [x, y, side] of def.fizz) {
+  for (const [x, y, side, free] of def.fizz) {
     const i = idx([x, y]), p = path[i], tg = tan[i], nm = nrm[i];
     for (let a = -14; a <= 14; a += .5) for (let c = -11; c <= 11; c += .5) { const X = Math.round(p.x + tg.x * a + nm.x * (side * 14 + c)), Y = Math.round(p.y + tg.y * a + nm.y * (side * 14 + c)), j = Y * MW + X; if (ter[j] === 1) ter[j] = 4; }
     pads.push({ x: p.x + nm.x * side * 14, y: p.y + nm.y * side * 14, tx: tg.x, ty: tg.y, nx: nm.x, ny: nm.y });
-    spot(p.x - tg.x * 44 + nm.x * side * 14, p.y - tg.y * 44 + nm.y * side * 14, 9);
+    if (!free) spot(p.x - tg.x * 44 + nm.x * side * 14, p.y - tg.y * 44 + nm.y * side * 14, 9);
   }
   for (const [x, y] of def.gum) spot(x, y, 8);
   yield;
@@ -230,8 +245,8 @@ export function* suessTerrain(S) {
   const pushes = [{ i0: iP0, i1: iP1, f: pf }, { i0: iD0, i1: iD1, f: df }, ...FA.belts.map(([x0, y0, x1, y1, fx, fy]) => ({ rect: [x0, y0, x1, y1], fx, fy }))];
 
   return { alt, kind, brookM, fieldM, pushes, mtnWalls, hedgeWalls, islandWalls, factoryWalls, jumps: jumps.concat(hops), nTramp: jumps.length, brooks, lollis,
-    iF: [iF0, iF1], iP: [iP0, iP1], iD: [iD0, iD1], spurPts, stonePts, wayPts, bayPts, gum, pads,
-    boxes: [mb, [bx0, by0, bx1, by1], [ox - orx - 30, Math.max(0, oy - ory - 20), ox + orx + 30, oy + ory + 20]], iSpur: idx(def.spur.pts[0]), iStones: idx(def.stonePath.pts[0]), iWay: idx(FA.way.pts[0]), iPress: idx(FA.press), iBay: idx(def.bay.pts[0]), Rm };
+    iF: [iF0, iF1], iP: [iP0, iP1], iD: [iD0, iD1], spurPts, stonePts, wayPts, bayPts, lanePts, gum, pads,
+    boxes: [mb, [bx0, by0, bx1, by1], [ox - orx - 30, Math.max(0, oy - ory - 20), ox + orx + 30, oy + ory + 20]], iSpur: idx(def.spur.pts[0]), iStones: idx(def.stonePath.pts[0]), iWay: idx(FA.way.pts[0]), iPress: idx(FA.press), iBay: idx(def.bay.pts[0]), iLane: idx(LA.pts[0]), Rm };
 }
 
 // painting, after the ground. S: { MW, MH, def, d, set, setT, band, path, tan, nrm, N, ter, dist, near, walls, wallMask, washMask, shore, deep,
@@ -245,7 +260,7 @@ export function* paintSuess(S) {
   const nb = (j, test) => { const x = j % MW; return (x > 0 && !test(j - 1)) || (x < MW - 1 && !test(j + 1)) || (j >= MW && !test(j - MW)) || (j < A - MW && !test(j + MW)); };
   const nb2 = (j, test) => { const x = j % MW; return (x > 1 && !test(j - 2)) || (x < MW - 2 && !test(j + 2)) || (j >= 2 * MW && !test(j - 2 * MW)) || (j < A - 2 * MW && !test(j + 2 * MW)); };
   const isCara = k => ter[k] === CARA, isGum = k => ter[k] === GUM;
-  const [fbx, fby] = def.bay.fount;
+  const [fbx, fby] = def.bay.fount, PB = def.lane.pin.box;
 
   yield;
   // ----- the ground -----
@@ -307,9 +322,10 @@ export function* paintSuess(S) {
       c = e > .86 ? K.msE : (ddx + ddy / 2) / q[2] > .35 ? K.msS : ((stoneMask[j] || 1) & 1) ? K.ms : K.msP;
     } else if (t === CARA) {
       // caramel: amber, glossy streaks, a dark rim (it stands out from the liquorice and from the icing)
-      const v = vnoise(x / 6, y / 6, sd + 142) * .6 + h * .4;
-      c = v < .36 ? K.ca1 : v > .7 ? K.ca2 : K.ca; if (Math.abs(vnoise(x / 14, y / 5, sd + 143) - .5) < .03) c = K.caH;
-      if (nb(j, isCara)) c = K.caE; else if (nb2(j, isCara)) c = K.caE2;
+      // (a liquid: smooth, a light line along the bottom right bank, long soft streaks; no grain, that looked like cork or a plank bridge, 1S13-15)
+      const v = vnoise(x / 11, y / 11, sd + 142); c = v < .36 ? K.ca1 : v > .68 ? K.ca2 : K.ca;
+      if (vnoise(x / 15, y / 5, sd + 143) > .84) c = K.caH;
+      if (nb(j, isCara)) c = K.caE; else if (nb2(j, isCara)) c = K.caE2; else if (!isCara(j + 3 * MW + 3)) c = K.caH;
       if (h < .015) caraPix.push(j);
     } else if (t === GUM) {
       c = nb(j, isGum) ? K.gumD : NV() > .62 ? K.gumH : K.gum;
@@ -336,16 +352,22 @@ export function* paintSuess(S) {
       c = h < .12 ? K.brN : h > .93 ? K.brN2 : NV() > .55 ? K.br : K.br1;
       if (nb(j, k => ter[k] === 1 || ter[k] === 4 || ter[k] === GUM)) c = K.brE;
     } else if (kd === KR.bay) {
-      // the lemonade bay: pale yellow, bubbles rise in it; it washes round the fountain
-      c = NV() > .62 ? K.le2 : NV() < .3 ? K.le1 : K.le; if (h < .03) c = [255, 255, 255];
-      if (nb(j, k => KD[k] === KR.bay || ter[k] === 1)) c = K.leE;
-      if (Math.abs(x - fbx) < 46) { washMask[j] = 1; if (h > .97) lemPix.push(j); }
+      // the lemonade bay is a car wash (1S13-12): a pale lemon lane with arrows leading in and out, a blue and white kerb, in the middle the wash floor
+      // of blue and white tiles (it washes there), wet and foamy
+      const u = x - fbx, wash = Math.abs(u) < 46;
+      if (wash) { c = x % 10 === 0 || y % 10 === 0 ? [120, 176, 210] : ((x / 10 | 0) + (y / 10 | 0)) & 1 ? [226, 246, 255] : [150, 214, 244]; if (NV() > .72) c = [250, 254, 255]; washMask[j] = 1; if (h > .97) lemPix.push(j); }
+      else { c = NV() > .5 ? K.le2 : K.le; if (dd >= HALF && Math.abs(u) < 84 && (((u + Math.abs(y - fby) * .9) % 14) + 14) % 14 < 4 && Math.abs(y - fby) < 9) c = [30, 110, 190]; }
+      if (dd >= HALF && nb2(j, k => KD[k] === KR.bay || dist[k] < HALF)) c = (x >> 3) + (y >> 3) & 1 ? [30, 110, 190] : [255, 255, 255];
+    } else if (kd === KR.dough) {
+      // the strip the rolling pin rolls over: very light dough, dusted with flour, dashed edges
+      c = h < .06 ? [255, 255, 255] : NV() > .6 ? [250, 234, 200] : [242, 222, 180];
+      const e = Math.min(x - PB[0], PB[2] - x); if (e < 3) c = y % 10 < 5 ? [232, 52, 74] : [255, 248, 250];
     } else if (t === 1) {
       // liquorice: black and glossy, a shine along one side, a dashed line of icing in the middle
-      const o = off(j), i = near[j], lane = kd === KR.path;
+      const o = off(j), i = near[j], lane = kd === KR.path || kd === KR.lane;
       c = NV() > .62 ? K.lic2 : h < .5 ? K.lic : K.lic1;
       if (!lane && Math.abs(o + HALF * .4) < 1.3 && (i % 9) > 1) c = K.licH; else if (!lane && Math.abs(o + HALF * .4 + 2) < .8 && (i % 13) > 6) c = K.licH2;
-      if (lane ? nb(j, k => ter[k] !== 0) : dd > HALF - 2.2) c = K.licE; else if (!lane && Math.abs(o) < 1.3 && i % 16 < 8) c = K.dash;
+      if (lane ? nb(j, k => ter[k] !== 0 || KD[k] === KR.dough) : dd > HALF - 2.2) c = K.licE; else if (!lane && Math.abs(o) < 1.3 && i % 16 < 8) c = K.dash;
     } else continue;
     set(j, c);
   }
@@ -394,11 +416,18 @@ export function* paintSuess(S) {
     }
     px(x - Math.round(rr * .4), y - Math.round(rr * .4), [255, 255, 255]);
   }
-  // the caramel springs at the hedge: a tipped-over pot of caramel (where the brooks come from, Grundsatz 2)
+  // the caramel springs at the hedge: a big copper pot, tipped over, the caramel runs out of its mouth (where the brooks come from, Grundsatz 2)
   for (const B of RT.brooks) {
-    const [x, y] = B.spring.map(Math.round);
-    for (let dy = -7; dy <= 7; dy++) for (let dx = -8; dx <= 8; dx++) { const e = (dx / 8) ** 2 + (dy / 7) ** 2; if (e <= 1) setT(x + dx, y + dy, e > .7 ? [60, 40, 50] : dy < -2 ? [230, 120, 160] : [200, 90, 130]); }
-    for (let dy = -3; dy <= 3; dy++) for (let dx = -4; dx <= 4; dx++) if ((dx / 4) ** 2 + (dy / 3) ** 2 <= 1) setT(x + dx, y + dy, dx + dy < -1 ? K.caH : K.ca);
+    const [x, y] = B.spring.map(Math.round), p0 = B.flow[Math.min(B.flow.length - 1, 14)], a = Math.atan2(p0.y - y, p0.x - x), ca = Math.cos(a), sa = Math.sin(a);
+    darken(x, y, 11, 4, 5);
+    for (let dy = -17; dy <= 17; dy++) for (let dx = -17; dx <= 17; dx++) {
+      const u = dx * ca + dy * sa, w = -dx * sa + dy * ca, body = (Math.min(0, u + 2) / 11) ** 2 + (w / 11) ** 2 <= 1 && u <= 6; // (round bottom at the back, the mouth in front)
+      const mouth = ((u - 6) / 4) ** 2 + (w / 11) ** 2 <= 1, grip = Math.abs(Math.hypot(u + 4, Math.abs(w) - 11) - 4) < 1.1 && Math.abs(w) > 10; if (!body && !mouth && !grip) continue;
+      const rim = mouth && ((u - 6) / 2.6) ** 2 + (w / 9) ** 2 > 1;
+      setT(x + dx, y + dy, rim ? [60, 30, 34] : mouth ? K.ca2 : grip ? [70, 40, 46] : (Math.min(0, u + 2) / 9.6) ** 2 + (w / 9.8) ** 2 > 1 ? [64, 30, 34] : w < -4 ? [236, 150, 120] : w < 3 ? [196, 98, 74] : [150, 66, 54]);
+    }
+    // the row of sugar pearls: the clean way round the pond
+    for (const [qx, qy] of B.pearls) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (dx * dx + dy * dy <= 5) px(qx + dx, qy + dy, dx * dx + dy * dy > 2 ? [10, 96, 110] : dx + dy < 0 ? [190, 255, 250] : [40, 190, 200]);
   }
   yield;
 
@@ -428,7 +457,7 @@ export function* paintSuess(S) {
     const e = Math.min(x, FW - 1 - x, y, FH - 1 - y), pane = (x % 28 < 2 || y % 22 < 2), k = (y * FW + x) * 4;
     let c = e < 3 ? [90, 42, 72] : e < 6 ? [255, 140, 190] : pane ? [255, 255, 255] : (((x / 28 | 0) + (y / 22 | 0)) & 1 ? [200, 236, 255] : [180, 224, 250]);
     if (!pane && e >= 6 && (x + y) % 23 < 2) c = [240, 250, 255]; // (light on the glass)
-    rq[k] = c[0]; rq[k + 1] = c[1]; rq[k + 2] = c[2]; rq[k + 3] = 255;
+    rq[k] = c[0]; rq[k + 1] = c[1]; rq[k + 2] = c[2]; rq[k + 3] = e < 6 || pane ? 255 : 96; // (glass: you see the machines through it, 1S13-11)
   }
   rg.putImageData(rimg, 0, 0);
   // a big sweet in its wrapper on the roof, chimneys of rock candy
@@ -442,18 +471,33 @@ export function* paintSuess(S) {
   // the press: its frame stands on both sides of the belt (solid)
   for (const s of [-1, 1]) for (let q = -10; q <= 10; q += 5) walls.push({ x: FA.press[0] + s * (HALF + 3), y: FA.press[1] + q, r: 4 });
   // worker gummy bears at levers in the walls by the walk
-  const workers = [[fx0 + 10, fy0 + 140], [fx0 + 10, fy0 + 300], [fx1 - 40, fy0 + 220], [fx1 - 40, fy0 + 330]];
+  const workers = [[fx0 + 8, fy0 + 140], [fx0 + 8, fy0 + 300], [fx0 + 217, fy0 + 200], [fx0 + 217, fy0 + 330]];
   yield;
 
-  // ----- signposts at the forks (big, readable): moor (cookie / brittle lane), factory (belts and press / walk), marshmallows -----
+  // ----- signposts at the forks, always beside the road (test/tracks.test.js): moor (cookie / brittle lane), factory (belts and press / walk),
+  // marshmallows, village (rolling pin and caramel straight on / fizz and wash round the square), the car wash -----
   const sign = (x, y, k) => {
-    walls.push({ x: x + 12, y: y + 30, r: 3 }); solid(x + 12, y + 30, 3);
-    for (let yy = 0; yy < 22; yy++) for (let xx = 0; xx < 26; xx++) setT(x + xx, y + yy, yy < 2 || xx < 2 || yy > 19 || xx > 23 ? [60, 30, 40] : [255, 240, 246]);
-    for (let yy = 22; yy < 32; yy++) { setT(x + 11, y + yy, [200, 60, 80]); setT(x + 12, y + yy, (yy >> 1) & 1 ? [255, 255, 255] : [232, 52, 74]); }
-    const ink = [40, 20, 30], R = (a, b, w, h2, c) => { for (let yy = 0; yy < h2; yy++) for (let xx = 0; xx < w; xx++) setT(x + a + xx, y + b + yy, c); };
+    const [w, h2] = SIGN[k], bg = k === 'wash' ? [30, 110, 190] : [255, 240, 246], m = w >> 1, ink = [40, 20, 30];
+    walls.push({ x: x + m, y: y + h2 + 8, r: 3 }); solid(x + m, y + h2 + 8, 3); darken(x + m, y + h2 + 4, 4, 3, 4);
+    for (let yy = 0; yy < h2; yy++) for (let xx = 0; xx < w; xx++) setT(x + xx, y + yy, yy < 2 || xx < 2 || yy > h2 - 3 || xx > w - 3 ? [60, 30, 40] : bg);
+    for (let yy = h2; yy < h2 + 10; yy++) { setT(x + m - 1, y + yy, [200, 60, 80]); setT(x + m, y + yy, (yy >> 1) & 1 ? [255, 255, 255] : [232, 52, 74]); }
+    const R = (a, b, w2, h3, c) => { for (let yy = 0; yy < h3; yy++) for (let xx = 0; xx < w2; xx++) setT(x + a + xx, y + b + yy, c); };
     if (k === 'moor') { R(4, 5, 8, 8, [62, 42, 34]); R(6, 7, 2, 2, [244, 230, 208]); R(15, 9, 7, 2, ink); R(19, 7, 2, 6, ink); R(4, 15, 18, 3, [74, 50, 32]); } // cookie straight on, the lane to the right
     else if (k === 'factory') { R(4, 4, 8, 6, [138, 144, 152]); R(4, 11, 8, 3, [60, 62, 68]); R(15, 4, 7, 10, [106, 112, 120]); for (let q = 0; q < 7; q += 2) R(15 + q, 4, 1, 10, [58, 62, 68]); R(4, 16, 18, 2, ink); }
-    else { for (const [a, b] of [[4, 8], [11, 8], [18, 8]]) { R(a, b, 5, 5, [255, 200, 224]); R(a + 1, b + 1, 2, 2, [255, 255, 255]); } R(3, 15, 20, 3, [64, 32, 16]); }
+    else if (k === 'stones') { for (const [a, b] of [[4, 8], [11, 8], [18, 8]]) { R(a, b, 5, 5, [255, 200, 224]); R(a + 1, b + 1, 2, 2, [255, 255, 255]); } R(3, 15, 20, 3, [64, 32, 16]); }
+    else if (k === 'dorf') {
+      // left half: straight on (arrow left), a rolling pin over caramel; right half: round the square (arrow up), a fizz pad and drops
+      R(22, 3, 1, 26, [60, 30, 40]);
+      R(6, 7, 13, 2, ink); for (let q = 0; q < 4; q++) R(5 + q, 7 - q, 1, 2 + q * 2, ink);
+      R(6, 15, 13, 5, [217, 165, 102]); R(6, 15, 13, 1, [250, 220, 170]); R(4, 16, 2, 3, [232, 52, 74]); R(19, 16, 2, 3, [232, 52, 74]); R(5, 22, 15, 5, [216, 138, 28]); R(5, 22, 15, 1, [74, 38, 4]); R(8, 24, 6, 1, [255, 220, 138]);
+      R(32, 5, 2, 9, ink); for (let q = 0; q < 4; q++) R(32 - q, 4 + q, 2 + q * 2, 1, ink);
+      R(25, 17, 8, 9, [126, 232, 200]); for (let q = 0; q < 3; q++) { R(28 - q, 19 + q, 2 + q * 2, 1, [255, 255, 255]); R(28 - q, 22 + q, 2 + q * 2, 1, [255, 255, 255]); }
+      for (const [a, b] of [[36, 17], [39, 21], [35, 23]]) { R(a, b, 2, 3, [30, 110, 190]); R(a, b - 1, 1, 1, [30, 110, 190]); }
+    } else {
+      // the wash: a white car under a shower
+      R(7, 4, 18, 3, [255, 255, 255]); for (const [a, b] of [[9, 8], [14, 9], [19, 8], [23, 9], [11, 11], [17, 12], [21, 11]]) R(a, b, 1, 2, [255, 242, 122]);
+      R(10, 14, 11, 4, [255, 255, 255]); R(7, 17, 18, 5, [255, 255, 255]); R(12, 15, 3, 2, [30, 110, 190]); R(16, 15, 3, 2, [30, 110, 190]); R(9, 21, 4, 3, [20, 30, 60]); R(19, 21, 4, 3, [20, 30, 60]);
+    }
   };
   for (const [x, y, k] of def.signs) sign(x, y, k);
   yield;
@@ -483,6 +527,20 @@ export function* paintSuess(S) {
   }
   yield;
 
+  // ----- the candy-cane fences of the village (solid): red and white, a dark rim, a shadow; the obstacles lie on the drawn line. They run beside the
+  // houses, never through them (test/tracks.test.js) -----
+  for (const line of def.fence) for (let q = 1; q < line.length; q++) {
+    const [ax, ay] = line[q - 1], [bx, by] = line[q], L = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / L, uy = (by - ay) / L;
+    for (let t = 0; t <= L; t++) for (let w = -2; w <= 2; w++) dk(ax + ux * t - uy * w + 2, ay + uy * t + ux * w + 3, .9);
+    for (let t = 0; t <= L; t += .5) {
+      const x = ax + ux * t, y = ay + uy * t;
+      for (let w = -2; w <= 2; w += .5) { px(x - uy * w, y + ux * w, Math.abs(w) > 1.5 ? K.caneE : ((t + w * 2 + 16) | 0) % 8 < 4 ? K.cane : K.caneW); wallMask[Math.round(y + ux * w) * MW + Math.round(x - uy * w)] = 1; }
+      if (t % 4 === 0) walls.push({ x, y, r: 2.5 });
+    }
+    for (let t = 0; t <= L; t += 12) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) px(ax + ux * t + dx, ay + uy * t + dy, Math.abs(dx) === 2 || Math.abs(dy) === 2 ? K.caneE : K.caneW);
+  }
+  yield;
+
   // ----- the candy rainbow in the corner (only a picture on the ground, flat): six bands, clouds at its feet -----
   const RB = ['#ff4d6d', '#ff9f43', '#ffd93d', '#6bcb77', '#4d96ff', '#9b5de5'].map(hex), [rx0, ry0, rr0] = def.candyBow;
   for (let y = ry0 - rr0 - 30; y <= ry0; y++) for (let x = rx0 - rr0 - 30; x <= rx0 + rr0 + 30; x++) {
@@ -505,6 +563,17 @@ export function* paintSuess(S) {
       if (icing && k === 2 && dx + dy < -8 && e > 6) c = K.pinkL;
       setT(x + dx + ox, y + dy + oy, c);
     }
+  }
+  // the giant cakes the road bends round on its way to the brittle bridge (solid): three tiers from above, cream, cherries round the rim
+  for (const [x, y, R] of def.cakes) {
+    walls.push({ x, y, r: R }); solid(x, y, R + 3); darken(x, y, R, 6, 9);
+    for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+      const e = Math.hypot(dx, dy), a = Math.atan2(dy, dx), w = Math.sin(a * 12) * 1.4; if (e > R) continue;
+      const lit = -(dx + dy) / (R * 1.4), side = e > R - 1.5 ? [90, 34, 50] : e > R - 5 ? [214, 140, 84] : e > R * .68 + w ? K.cap : e > R * .62 ? [150, 70, 90] : e > R * .36 + w * .6 ? K.pink : e > R * .3 ? [80, 40, 24] : K.m0;
+      px(x + dx, y + dy, side.map(v => clamp(v * (1 + lit * .12), 0, 255) | 0));
+    }
+    for (let q = 0, m = Math.round(R / 3.2); q < m; q++) { const a = q * TAU / m, u = Math.round(x + Math.cos(a) * R * .8), v = Math.round(y + Math.sin(a) * R * .8); for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (dx * dx + dy * dy <= 9) px(u + dx, v + dy, dx * dx + dy * dy > 5 ? K.caneE : dx + dy < -1 ? [255, 160, 170] : K.cane); }
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) if (dx * dx + dy * dy <= 10) px(x + dx, y + dy, dx + dy < -1 ? [255, 190, 200] : K.cane);
   }
   // the sugar land: gumdrops and lollipops stand about (solid: strong colours, a dark rim and a shadow); candy hearts and sprinkles lie flat and
   // pale on the ground (you drive over them, Grundsatz 10)
@@ -548,22 +617,19 @@ export function* paintSuess(S) {
     for (let k = 0; k < 7; k++) for (let q = -Math.floor((7 - k) / 2.5); q <= Math.floor((7 - k) / 2.5); q++) setT(x + q, y - k, (k + q) % 2 ? hex('#d89a50') : hex('#b87a38'));
     lamps.push({ x, y: y - 9, col: SPR[lamps.length % SPR.length] });
   }
-  // the candy-cane fences of the village (solid): red and white, a dark rim, a shadow; the obstacles lie on the drawn line
-  for (const [[ax, ay], [bx, by]] of def.fence) {
-    const L = Math.hypot(bx - ax, by - ay), ux = (bx - ax) / L, uy = (by - ay) / L;
-    for (let t = 0; t <= L; t += .5) {
-      const x = ax + ux * t, y = ay + uy * t;
-      for (let w = -2; w <= 2; w += .5) { dk(x - uy * w + 2, y + ux * w + 3, .9); }
-      for (let w = -2; w <= 2; w += .5) px(x - uy * w, y + ux * w, Math.abs(w) > 1.5 ? K.caneE : ((t + w * 2) | 0) % 8 < 4 ? K.cane : K.caneW);
-      if (t % 4 === 0) walls.push({ x, y, r: 2.5 });
-      if (t % 12 === 0) for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) px(x + dx, y + dy, Math.abs(dx) === 2 || Math.abs(dy) === 2 ? K.caneE : K.caneW);
-    }
-    for (let t = 0; t <= L; t += 2) { const X = Math.round(ax + ux * t), Y = Math.round(ay + uy * t); if (inBox(X, Y, MW, MH)) wallMask[Y * MW + X] = 1; }
+  // the lemonade of the wash comes out of a giant glass behind the fence (ice, a slice of lemon, a straw); the straw is the pipe to the wash
+  const [gx, gy] = def.bay.glass;
+  walls.push({ x: gx, y: gy, r: 15 }); solid(gx, gy, 18); darken(gx, gy, 16, 4, 6);
+  for (let dy = -17; dy <= 17; dy++) for (let dx = -17; dx <= 17; dx++) {
+    const e = Math.hypot(dx, dy); if (e > 17) continue;
+    const lx = dx + 5, ly = dy + 4, le = Math.hypot(lx, ly), sp = Math.abs(((Math.atan2(ly, lx) / TAU * 8) % 1 + 1) % 1 - .5) > .42;
+    let c = e > 16 ? [40, 90, 130] : e > 14 ? [220, 244, 255] : hash(Math.round(dx / 5), Math.round(dy / 5), 180) > .7 ? [255, 252, 214] : K.le1;
+    if (le < 8 && e < 14) c = le > 7 ? [214, 168, 20] : le > 5.6 || sp ? [255, 255, 240] : [255, 214, 40];
+    px(gx + dx, gy + dy, c);
   }
-  // the lemonade fountain: two posts at the back of the bay (away from the road), the jets arch over it (suess.js)
-  const fi = near[Math.round(fby) * MW + Math.round(fbx)], away = Math.sign((fbx - path[fi].x) * nrm[fi].x + (fby - path[fi].y) * nrm[fi].y) || 1;
-  const posts = [-1, 1].map(s => [fbx + s * 30 + nrm[fi].x * away * 20, fby + nrm[fi].y * away * 20]);
-  for (const [x, y] of posts) for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) if (dx * dx + dy * dy <= 16) px(x + dx, y + dy, dx * dx + dy * dy > 9 ? [200, 150, 30] : [255, 240, 120]);
+  for (let y = gy + 6; y <= fby - 18; y++) for (let w = -2; w <= 2; w++) setT(gx + 7 + w, y, Math.abs(w) === 2 ? [120, 20, 40] : ((y + w) >> 2) & 1 ? K.cane : K.caneW);
+  // the wash itself: two arches over the lane (the nozzles), brushes on both sides (they turn, suess.js)
+  const posts = [[fbx - 26, fby], [fbx + 26, fby]];
   yield;
 
   // ----- the chocolate streams of the event schoko: the pixels they cover in the order the chocolate reaches them. On the road they stay on the
@@ -605,7 +671,7 @@ export function* paintSuess(S) {
   const men = def.men.map(([x0, y0, x1, y1], k) => ({ x0, y0, x1, y1, ph: k * 2.3 }));
 
   return { jumps: RT.jumps, nTramp: RT.nTramp, pushes: RT.pushes, alt: RT.alt, kind: KD, brookM: RT.brookM, brooks: RT.brooks, lollis: RT.lollis, chocoM: new Uint8Array(A), streams,
-    caraPix, chocPix, lemPix, lamps, bears, men, factory, workers, iF: RT.iF, iP: RT.iP, iD: RT.iD, spurPts: RT.spurPts, stonePts: RT.stonePts, wayPts: RT.wayPts, bayPts: RT.bayPts,
-    iSpur: RT.iSpur, iStones: RT.iStones, iWay: RT.iWay, iPress: RT.iPress, iBay: RT.iBay, gum: RT.gum, pads: RT.pads,
+    caraPix, chocPix, lemPix, lamps, bears, men, factory, workers, iF: RT.iF, iP: RT.iP, iD: RT.iD, spurPts: RT.spurPts, stonePts: RT.stonePts, wayPts: RT.wayPts, bayPts: RT.bayPts, lanePts: RT.lanePts, pin: def.lane.pin,
+    iSpur: RT.iSpur, iStones: RT.iStones, iWay: RT.iWay, iPress: RT.iPress, iBay: RT.iBay, iLane: RT.iLane, gum: RT.gum, pads: RT.pads,
     mountain: def.mountain, fount: def.bay.fount, posts, machine: def.machine, monster: def.monster, clouds: def.clouds };
 }

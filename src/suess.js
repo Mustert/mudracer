@@ -8,7 +8,7 @@ import { addP, drop } from './particles.js';
 import { cam } from './state.js';
 import { inView, lastLap, near } from './trackfx.js';
 import { tctx } from './tracks.js';
-import { BELT, CARA, GUM, ICING, KR, MARSH } from './suessmap.js';
+import { BELT, CARA, GUM, ICING, KR, MARSH, TRAMPS } from './suessmap.js';
 
 // ---------- Süßigkeitenland Rev 2 while racing (plaene/SUESS_REV2.md) ----------
 // Always: caramel (terrain 111: brooks in the forest, the moor, spills on the cookie road) is slow and makes the car golden; after you leave it, it
@@ -17,7 +17,9 @@ import { BELT, CARA, GUM, ICING, KR, MARSH } from './suessmap.js';
 // candyfloss banks of the pass are soft, a scrap of floss stays on the car. Bubblegum bubbles grow out of the pink spots (solid, soft) and burst
 // after 3 s: whoever stands next to them sticks for 0.5 s. The chocolate river and lake are deep: you fall in and come out brown with cream on top.
 // In the factory the belts push, the press stamps every 2.4 s (its shadow grows 0.8 s before, it hisses): whoever is under it is flat for 1 s.
-// The lemonade bay washes and leaves the car glittering.
+// The lemonade bay is a car wash (arches with nozzles, brushes, foam) and leaves the car glittering.
+// In the village the long way round the square has a fizz pad and the wash; the bakers' lane straight on is shorter, but caramel lies in it and a
+// rolling pin rolls across it every 1.9 s (it rocks and its lamps blink 0.7 s before): whoever is under it is flat for 1 s.
 // Event "schoko": when the leader starts lap 2 the fountain on the summit overflows: three streams run one after the other (4 s apart, each
 // announced 2 s before by bubbling, a timpani roll and a warning triangle over the place) down the rills of the mountain (over the pass, over the
 // descent to the factory) and out of the lake into the forest; they stay as flat chocolate on one half of the road. In the last lap it rains
@@ -28,6 +30,7 @@ import { BELT, CARA, GUM, ICING, KR, MARSH } from './suessmap.js';
 
 const BUB = { rest: 2.6, grow: 3, max: 14, cyc: 6.6, stick: .5 }, CLOUD = { n: [3, 5, 8], every: 2.5 };
 const STREAM = { speed: 46, gap: 4, pre: 2 }, PRESS = { per: 2.4, warn: .8, down: .3, flat: 1, hw: 30, hh: 12 };
+const PIN = { rest: 1.2, roll: .7, warn: .7, r: 9, flat: 1 };
 const loud = (c, m = 300) => c.ai ? clamp(1 - near(c.x, c.y) / m, 0, .45) : 1;
 const leadLap = () => G.cars.reduce((m, c) => Math.max(m, c.lap || 1), 1);
 const inRng = (i, a, b, N) => (i - a + N) % N <= (b - a + N) % N;
@@ -57,6 +60,8 @@ export const SX = {
   stamp: v => { noise({ type: 'lowpass', f: 700, to: 90, d: .3, vol: .45 * v }); voice({ f: 90, to: 38, d: .25, vol: .4 * v }); voice({ t: .02, type: 'square', f: 1400, to: 900, a: .002, d: .05, vol: .05 * v }); },
   // the belts rattle
   rattle: v => { for (let k = 0; k < 4; k++) noise({ t: k * .06, type: 'bandpass', f: 700 + k * 90, q: 4, a: .002, d: .03, vol: .05 * v }); },
+  // the rolling pin: wood rumbles over the dough
+  roll: v => { for (let k = 0; k < 6; k++) noise({ t: k * .11, type: 'lowpass', f: 260 - k * 12, q: 2, a: .02, d: .12, vol: .2 * v }); voice({ f: 84, to: 58, a: .05, hold: .45, d: .2, vol: .12 * v }); },
   // the cookie monster munches
   munch: v => { for (let k = 0; k < 4; k++) { noise({ t: k * .14, type: 'bandpass', f: 600, q: 1.5, a: .005, d: .08, vol: .12 * v }); voice({ t: k * .14, f: 160, to: 110, a: .005, d: .07, vol: .1 * v }); } },
 };
@@ -65,7 +70,7 @@ function initSuess(T) {
   const ev = T.ev, S = T.suess;
   ev.swBubbles = S.gum.map(([x, y], k) => ({ x, y, t: (k * 2.9) % BUB.cyc, r: 0, pop: 0 }));
   ev.obst = []; ev.swSchoko = null; ev.swWatte = null; ev.swSprinkle = false; ev.swAlarm = false; ev.swPress = 0;
-  ev.swStats = { spur: 0, stones: 0, walk: 0, bay: 0, jump: 0, flat: 0, sink: 0 }; S.stats = ev.swStats; // (how often what happened in the last race: for tuning in the dev server)
+  ev.swStats = { spur: 0, stones: 0, walk: 0, bay: 0, lane: 0, jump: 0, flat: 0, pin: 0, sink: 0 }; S.stats = ev.swStats; // (how often what happened in the last race: for tuning in the dev server)
   // the chocolate of the last race is gone again
   S.chocoM.fill(0);
   for (const st of S.streams) {
@@ -96,6 +101,28 @@ function newCloud(T, n, anywhere) {
 
 function pressU(t) { return ((t % PRESS.per) + PRESS.per) % PRESS.per; }
 const pressDown = u => u >= PRESS.per - PRESS.down, pressWarn = u => u >= PRESS.per - PRESS.down - PRESS.warn && !pressDown(u);
+
+// the rolling pin of the bakers' lane at the time t: it rests at one end of its strip, rolls across the lane, rests at the other end, rolls back
+// (a fixed beat, learnable). y = where it is, warn = 0..1 before it starts, roll = it moves
+function pinAt(P, t) {
+  const half = PIN.rest + PIN.roll, u = ((t % (half * 2)) + half * 2) % (half * 2), back = u >= half, w = back ? u - half : u;
+  const f = w < PIN.rest ? 0 : smooth((w - PIN.rest) / PIN.roll), a = back ? P.y1 : P.y0, b = back ? P.y0 : P.y1;
+  return { y: a + (b - a) * f, warn: w < PIN.rest ? clamp((w - PIN.rest + PIN.warn) / PIN.warn, 0, 1) : 0, roll: w >= PIN.rest };
+}
+
+function updatePin(T, dt) {
+  const ev = T.ev, P = T.suess.pin, a = pinAt(P, ev.t), b = pinAt(P, ev.t - dt), d = near(P.x, 920);
+  if (a.roll && !b.roll && d < 300) SX.roll(clamp(1 - d / 300, .1, 1));
+  if (!a.roll) return;
+  for (const c of G.cars) {
+    if (c.fall > 0 || c.z > 0 || c.flatT > 0 || Math.abs(c.x - P.x) > P.hw + 7 || Math.abs(c.y - a.y) > PIN.r + 6) continue;
+    ev.swStats.pin++; flatten(c, PIN.flat);
+    for (let k = 0; k < 10; k++) addP({ t: 'puff', x: c.x + (Math.random() - .5) * 24, y: c.y + (Math.random() - .5) * 16, vx: (Math.random() - .5) * 20, vy: -10, life: .8, ml: .8, col: '#fff6e0' }); // (flour)
+  }
+}
+
+// flat on the ground for a moment (the press, the rolling pin)
+function flatten(c, t) { c.flatT = t; c.stun = 0; c.boost = 0; c.vx = c.vy = 0; c.stickT = 0; c.thread = null; if (!c.ai) SFX.crash(); }
 
 function suessUpdate(T, dt) {
   const ev = T.ev, S = T.suess, P = G.player, t = ev.t;
@@ -131,10 +158,11 @@ function suessUpdate(T, dt) {
   if (down && !pressDown(u0) && near(F.press.x, F.press.y) < 340) { SX.stamp(clamp(1 - near(F.press.x, F.press.y) / 340, .1, 1)); if (P && Math.hypot(P.x - F.press.x, P.y - F.press.y) < 120) G.jumpShake = Math.max(G.jumpShake, .2); }
   if (down) for (const c of G.cars) {
     if (c.fall > 0 || c.z > 0 || c.flatT > 0 || Math.abs(c.x - F.press.x) > PRESS.hw || Math.abs(c.y - F.press.y) > PRESS.hh + 6) continue;
-    ev.swStats.flat++; c.flatT = PRESS.flat; c.stun = 0; c.boost = 0; c.vx = c.vy = 0; c.stickT = 0; c.thread = null; if (!c.ai) SFX.crash();
+    ev.swStats.flat++; flatten(c, PRESS.flat);
     for (let k = 0; k < 10; k++) addP({ t: 'spr', x: c.x + (Math.random() - .5) * 30, y: c.y + (Math.random() - .5) * 10, z: 6, col: SPR[k % 7], v: k % 2 === 0, life: .8, ml: .8 });
   }
   ev.swPress = u;
+  updatePin(T, dt);
   // where the player is: inside the factory (no roof, the machine beat in the song)
   S.inFactory = !!(P && P.fall <= 0 && P.x > F.x && P.x < F.x + F.W && P.y > F.y + 4 && P.y < F.y + F.H - 4);
   if (S.inFactory && Math.random() < dt * 1.5) SX.rattle(.6);
@@ -155,7 +183,11 @@ function suessUpdate(T, dt) {
   S.fountainT = (S.fountainT || 0) + dt;
   // the fountain on the summit and the lemonade fountain splash; the factory chimneys smoke (only near the screen)
   const [mx, my] = S.mountain; if (inView(mx, my, 60) && Math.random() < dt * 25) { const a = Math.random() * TAU; addP({ t: 'd', x: mx + Math.cos(a) * 4, y: my + Math.sin(a) * 3, z: 26, vx: Math.cos(a) * 28, vy: Math.sin(a) * 18, vz: 20, col: CHOC[(Math.random() * 4) | 0], s: 2, life: 1.2, ml: 1.2 }); }
-  const [lx, ly] = S.fount; if (inView(lx, ly, 60)) for (const [px2, py2] of S.posts) { const rr = Math.random(), d = Math.hypot(lx - px2, ly - py2) || 1; addP({ t: 'd', x: px2, y: py2, z: 14, vx: (lx - px2) / d * (30 + rr * 14), vy: (ly - py2) / d * (30 + rr * 14), vz: 50 + Math.random() * 20, col: ['#fff27a', '#ffffff', '#ffe85a', '#fff8b8'][(Math.random() * 4) | 0], s: 1, life: 1.1, ml: 1.1 }); }
+  const [lx, ly] = S.fount; if (inView(lx, ly, 60)) {
+    for (const [ax, ay] of S.posts) if (Math.random() < dt * 40) addP({ t: 'd', x: ax + (Math.random() - .5) * 6, y: ay - 14 + Math.random() * 28, z: 16, vx: (Math.random() - .5) * 14, vy: (Math.random() - .5) * 10, vz: 5, col: ['#fff27a', '#ffffff', '#bfe8ff', '#7cc8f4'][(Math.random() * 4) | 0], s: 1, life: .6, ml: .6 });
+    if (Math.random() < dt * 9) addP({ t: 'soap', x: lx + (Math.random() - .5) * 70, y: ly + (Math.random() - .5) * 24, vx: (Math.random() - .5) * 8, vy: -8 - Math.random() * 10, life: 1.8, ml: 1.8, r: 2 + Math.random() * 3 });
+  }
+  if (inView(F.x + 253, F.y + 34, 40) && Math.random() < dt * 5) addP({ t: 'puff', x: F.x + 246 + Math.random() * 14, y: F.y + 28, vx: 3, vy: -12, life: 1.2, ml: 1.2, col: '#ffe0f0' }); // (the syrup kettle steams)
   if (!S.inFactory) for (const [x, y] of F.chimneys) if (inView(x, y, 30) && Math.random() < dt * 4) addP({ t: 'puff', x, y: y - 6, vx: 6, vy: -14, life: 2, ml: 2, col: SPR[(Math.random() * 5) | 0] });
 }
 
@@ -235,6 +267,8 @@ function suessTarget(c) {
     pick(S.iStones, S.stonePts, 'stones', coin < [0, .12, .35][diff]);
     // the maintenance walk: on EASY mostly, and whenever the press would come down as the car gets there
     if (!c.swWay && ahead(S.iWay) >= 2 && ahead(S.iWay) < 20) pick(S.iWay, S.wayPts, 'walk', coin < [.8, .35, .1][diff] || pressDanger(c, (S.iPress - c.idx + N) % N, .25));
+    // the bakers' lane: on HARD a quarter of the cars that are good in mud, on MEDIUM rarely; never a car that wants to wash
+    pick(S.iLane, S.lanePts, 'lane', c.def.mud >= 1 && c.dirt < .4 && coin > 1 - [0, .12, .3][diff]);
     // the lemonade bay: only when dirty
     pick(S.iBay, S.bayPts, 'bay', c.dirt > [.4, .55, .7][diff]);
     if (!c.swWay) return null;
@@ -242,7 +276,9 @@ function suessTarget(c) {
   const W = c.swWay, P = W.P; let k = W.k, bd = 1e9;
   for (let q = W.k; q < Math.min(P.length, W.k + 30); q++) { const dd = (P[q].x - c.x) ** 2 + (P[q].y - c.y) ** 2; if (dd < bd) { bd = dd; k = q; } }
   W.k = k;
-  if (k >= P.length - 5 || bd > 70 * 70) { c.swWay = null; return null; }
+  // (missed the gap into the maintenance walk, pushed on by the belt or another car: stay on the fast way instead of driving against the wall)
+  const missed = W.kind === 'walk' && k < P.length * .6 && (c.idx - W.i + N) % N > 26 && (c.idx - W.i + N) % N < 160 && T.dist[(c.y | 0) * T.W + (c.x | 0)] < 26;
+  if (missed || k >= P.length - 5 || bd > 70 * 70) { c.swWay = null; return null; }
   const tp = P[Math.min(P.length - 1, k + (W.kind === 'stones' ? 6 : 9))];
   return [tp.x, tp.y];
 }
@@ -255,6 +291,13 @@ function pressDanger(c, ahead, m = .12) {
   return false;
 }
 
+// would the rolling pin be in the lane while the car crosses its strip? d = px to the near edge of the strip
+function pinDanger(c, d) {
+  const P = G.T.suess.pin, sp = Math.max(68, Math.hypot(c.vx, c.vy)), t = G.T.ev.t; // (a waiting car reckons with the speed it will have)
+  for (let s = Math.max(0, d / sp - .1); s <= (d + P.hw * 2 + 16) / sp + .1; s += .05) { const a = pinAt(P, t + s); if (a.roll && Math.abs(a.y - 920) < 34) return true; }
+  return false;
+}
+
 // the forest: wider; at each brook the trampoline (on MEDIUM and HARD most of them) or round the far side of the pond; never into caramel,
 // bubblegum or chocolate if it can be helped (the cars that mind it); the middle of the belt under the press
 function suessLane(c, i, lane) {
@@ -264,7 +307,7 @@ function suessLane(c, i, lane) {
     for (let b = 0; b < S.brooks.length; b++) {
       const B = S.brooks[b], ah = (B.i - c.idx + N) % N, past = (c.idx - B.i + N) % N;
       if (ah < 75 || past < 18) {
-        if (ah >= 60 && ah < 75) c.swBrook = (c.seed * 3.3 + b * .37 + c.lap * .21) % 1 < [.25, .7, .9][diff] ? B.tramps[(c.seed * 7 + b) % 1 < .75 ? 0 : 1] : B.clean;
+        if (ah >= 60 && ah < 75) c.swBrook = (c.seed * 3.3 + b * .37 + c.lap * .21) % 1 < [.25, .7, .9][diff] ? 0 : B.clean;
         const want = c.swBrook ?? B.clean, k = past < 18 ? 1 : clamp((75 - ah) / 40, 0, 1); // (it moves over gradually: no aiming into the hedge from afar)
         return lane + (want - lane) * k;
       }
@@ -285,6 +328,7 @@ function suessThrottle(c, thr) {
   const T = G.T, S = T.suess, N = T.N, W = c.swWay;
   if (W && W.kind === 'bay') thr = Math.min(thr, .6);
   else if (W && W.kind === 'walk') thr = c.surf === BELT ? 1 : Math.min(thr, .85);
+  else if (W && W.kind === 'lane') { const d = c.x - S.pin.x - S.pin.hw - 9; if (d > -2 && d < 80 && pinDanger(c, d)) thr = d > 30 ? .3 : Math.hypot(c.vx, c.vy) > 18 ? -.5 : d > 10 ? .15 : 0; }
   else if (W && W.kind === 'stones') thr = Math.min(thr, .82);
   else {
     const ap = (S.iPress - c.idx + N) % N;
@@ -369,16 +413,139 @@ function updateWatte(T, dt) {
 
 // ======================================================= drawing
 
-// a gummy bear lying across the way (the trampoline): head, ears, belly; it squashes when a car jumps off it
+// a trampoline: a dark padded mat across the way with white springs round its edge, a big gummy bear on it in a strong colour (never light: it lies on
+// very light icing), arrows on the ground in front of it run towards it; it breathes, and squashes when a car jumps off it
 function drawTramp(J) {
-  const nx = -J.ty, ny = J.tx, sq = J.sq > 0 ? Math.sin(J.sq * 30) * J.sq * 3 : 0, col = J.bear, x0 = J.x, y0 = J.y;
-  const at = (o, a) => [Math.round(x0 + nx * o + J.tx * a), Math.round(y0 + ny * o + J.ty * a)];
-  ctx.globalAlpha = .25; for (let o = -16; o <= 16; o += 4) { const [x, y] = at(o, 0); disc(x + 3, y + 4, 8, '#5a1a2a'); } ctx.globalAlpha = 1;
-  for (let o = -8; o <= 10; o += 3) { const [x, y] = at(o, 0); disc(x, y, Math.round(9 + sq - Math.abs(o - 1) / 5), col); }
-  const [hx, hy] = at(-14, 0); disc(hx, hy, Math.round(8 + sq), col);
-  for (const s of [-1, 1]) { const [ex, ey] = at(-20, s * 6); disc(ex, ey, 3, col); const [fx, fy] = at(17, s * 6); disc(fx, fy, 4, col); const [ax, ay] = at(-3, s * 11); disc(ax, ay, 3, col); }
-  ctx.globalAlpha = .45; for (let o = -6; o <= 8; o += 4) { const [x, y] = at(o, -3); disc(x, y, 4, '#ffffff'); } ctx.globalAlpha = 1;
-  for (const s of [-1, 1]) { const [ex, ey] = at(-16, s * 3); R1(ex, ey, 2, 2, '#3a1020'); }
+  const nx = -J.ty, ny = J.tx, sq = J.sq > 0 ? Math.sin(J.sq * 30) * J.sq * 4 : Math.sin(G.time * 5 + J.brook) * .5, [col, dk, hi] = TRAMPS[J.bear % TRAMPS.length], x0 = J.x, y0 = J.y;
+  const at = (o, a) => [Math.round(x0 + nx * o + J.tx * a), Math.round(y0 + ny * o + J.ty * a)], dot = (o, a, r, c2) => { const [x, y] = at(o, a); disc(x, y, Math.round(r), c2); };
+  const u = (G.time * 1.6) % 1; // (the arrows)
+  for (let k = 0; k < 2; k++) { ctx.globalAlpha = (u < .5) === (k === 0) ? 1 : .45; for (let q = -9; q <= 9; q++) { const [x, y] = at(q, -20 - (1 - k) * 13 - Math.abs(q) * .8); R1(x - 1, y - 1, 3, 3, dk); } }
+  ctx.globalAlpha = .3; for (let o = -16; o <= 16; o += 4) { const [x, y] = at(o, 0); disc(x + 4, y + 5, 12, '#5a1a2a'); } ctx.globalAlpha = 1;
+  for (let o = -14; o <= 14; o += 2) dot(o, 0, 13, '#1c0812');
+  for (let o = -14; o <= 14; o += 2) dot(o, 0, 11, dk);
+  for (let o = -20; o <= 20; o += 5) for (const s of [-1, 1]) { const e = Math.max(0, Math.abs(o) - 14), a = s * Math.sqrt(Math.max(0, 144 - e * e)), [x, y] = at(o, a); R1(x - 1, y - 1, 2, 2, '#ffffff'); }
+  // the bear: a dark outline, then its body
+  for (const pass of [0, 1]) {
+    const g = pass ? 0 : 1.6, c2 = pass ? col : '#1c0812';
+    for (const s of [-1, 1]) { dot(-17, s * 6, 3 + g, c2); dot(12, s * 7, 3.4 + g, c2); dot(-4, s * 8, 3 + g, c2); }
+    for (let o = -5; o <= 9; o += 2) dot(o, 0, 7.5 + sq - Math.abs(o - 2) / 4 + g, c2);
+    dot(-12, 0, 6.5 + sq + g, c2);
+  }
+  for (let o = 0; o <= 6; o += 2) dot(o, 0, 4, hi);
+  dot(-15, 0, 2.4, hi);
+  for (const s of [-1, 1]) { const [x, y] = at(-12, s * 3); R1(x - 1, y - 1, 2, 2, '#1c0812'); }
+  { const [x, y] = at(-9, -4); R1(x, y, 2, 1, '#ffffff'); } { const [x, y] = at(5, -5); R1(x, y, 2, 1, '#ffffff'); }
+}
+
+// the caramel flows: light streaks run from the pot to the pond, bubbles rise in the pond and burst
+function drawBrook(B, b) {
+  const n = B.flow.length;
+  for (let q = 0; q < n; q += 9) {
+    const f = (G.time * 13 + q) % n, k = f | 0, p2 = B.flow[k], p3 = B.flow[Math.min(n - 1, k + 1)], dx = p3.x - p2.x, dy = p3.y - p2.y, l = Math.hypot(dx, dy) || 1, o = ((q / 9) % 3 - 1) * 4;
+    for (let e = 0; e < 5; e++) R1(Math.round(p2.x - dy / l * o + dx / l * e), Math.round(p2.y + dx / l * o + dy / l * e), 1, 1, e > 1 ? '#fff0c0' : '#ffdc8a');
+  }
+  for (let q = 0; q < 3; q++) {
+    const u = (G.time * .7 + q * .37 + b * .2) % 1, k = Math.floor(G.time * .7 + q * .37 + b * .2), a = hash(k, q, 181) * TAU, d = hash(q, k, 182) * 10, x = Math.round(B.pond[0] + Math.cos(a) * d), y = Math.round(B.pond[1] + Math.sin(a) * d), r = Math.round(1 + u * 3);
+    if (u < .85) { disc(x, y, r + 1, '#7a4410'); disc(x, y, r, '#f0ac40'); R1(x - 1, y - r + 1, 2, 1, '#fff6d8'); } else { ctx.globalAlpha = .7; for (let e = 0; e < 6; e++) R1(Math.round(x + Math.cos(e) * 6), Math.round(y + Math.sin(e) * 5), 1, 1, '#ffdc8a'); ctx.globalAlpha = 1; }
+  }
+}
+
+// one sweet on its way through the factory: a ball, a cube or one in its wrapper; r = 3 or bigger
+function sweet(x, y, k, r = 3) {
+  x = Math.round(x); y = Math.round(y);
+  const col = SPR[((k % 5) + 5) % 5], kind = ((k % 3) + 3) % 3;
+  if (kind === 1) { R1(x - r - 1, y - r - 1, r * 2 + 3, r * 2 + 3, '#3a1426'); R1(x - r, y - r, r * 2 + 1, r * 2 + 1, col); R1(x - r, y - r, r * 2 + 1, 1, '#ffffff'); return; }
+  if (kind === 2) for (const s of [-1, 1]) { R1(x + s * (r + 2) - 1, y - 2, 3, 5, '#3a1426'); R1(x + s * (r + 2), y - 1, 1, 3, '#ffffff'); }
+  disc(x, y, r + 1, '#3a1426'); disc(x, y, r, col); R1(x - 1, y - r + 1, 2, 1, '#ffffff');
+}
+function gear(x, y, r, a, col) {
+  for (let q = 0; q < 8; q++) { const b = a + q * TAU / 8; R1(Math.round(x + Math.cos(b) * r) - 2, Math.round(y + Math.sin(b) * r) - 2, 4, 4, '#3a1426'); }
+  disc(x, y, r, '#3a1426'); disc(x, y, r - 1, col); for (let q = 0; q < 4; q++) { const b = a + q * TAU / 4; R1(Math.round(x + Math.cos(b) * r * .55) - 1, Math.round(y + Math.sin(b) * r * .55) - 1, 2, 2, '#3a1426'); } disc(x, y, 2, '#ffffff');
+}
+
+// the works beside the lanes of the factory (1S13-11): all of it stands behind the glass walls, nothing of it lies on the way. On the right the syrup
+// kettle, a belt of sweets that runs down past a small stamp into crates (a full crate every beat of the press) and the belt that carries sugar cubes up
+// to the kettle; the big press throws a wrapped sweet onto the belt at every stroke. Between the two ways balls roll down a winding chute
+function drawWorks(F, u) {
+  const t = G.time, X = F.x, Y = F.y, vis = (x, y, m = 12) => inView(x, y, m), beat = u / PRESS.per;
+  // two belts: frame, ribs, sweets
+  const belt = (x, y0, y1, v, gap) => {
+    const a = Math.max(y0, cam.y - 10), b = Math.min(y1, cam.y + VH + 10); if (b <= a || !vis(x, cam.y + VH / 2, 20)) return;
+    R1(x - 11, a, 22, b - a, '#3a1426'); R1(x - 9, a, 18, b - a, '#5c6470');
+    for (let y = y0 + ((t * v) % 8 + 8) % 8; y < y1; y += 8) if (y > a && y < b - 2) R1(x - 9, Math.round(y), 18, 2, '#8a929e');
+    const o = ((t * v) % gap + gap) % gap, k0 = Math.floor(t * v / gap);
+    for (let q = 0, y = y0 + o; y < y1; y += gap, q++) if (y > a - 6 && y < b + 6) sweet(x + Math.sin((k0 - q) * 2.4) * 4, y, v > 0 ? q - k0 + 3000 : 4, v > 0 ? 4 : 3);
+  };
+  belt(X + 201, Y + 8, Y + 358, 40, 24);
+  belt(X + 253, Y + 60, Y + 366, -30, 20);
+  // the kettle with the paddle
+  const kx = X + 253, ky = Y + 36;
+  if (vis(kx, ky, 30)) {
+    disc(kx, ky, 23, '#3a1426'); disc(kx, ky, 21, '#c8ccd2'); disc(kx, ky, 18, '#d83a86'); disc(kx, ky, 17, '#ff7ab8');
+    for (let q = 0; q < 26; q++) { const a = t * 2.4 + q * .42, r = 3 + q * .5; R1(Math.round(kx + Math.cos(a) * r), Math.round(ky + Math.sin(a) * r), 2, 2, '#ffd2e6'); }
+    for (let q = -14; q <= 14; q++) R1(Math.round(kx + Math.cos(t * 2.4) * q), Math.round(ky + Math.sin(t * 2.4) * q), 2, 2, '#7a4620');
+    disc(kx, ky, 3, '#3a1426');
+  }
+  // gears that drive it all
+  for (const [gx, gy, r, s, col] of /** @type {[number, number, number, number, string][]} */ ([[227, 92, 11, 1, '#ffd23f'], [227, 116, 11, -1, '#7ee8c8'], [227, 250, 11, 1, '#ff9f43'], [227, 274, 11, -1, '#4d96ff'], [20, 210, 12, 1, '#ffd23f'], [20, 236, 12, -1, '#ff7ab8']])) if (vis(X + gx, Y + gy, 20)) gear(X + gx, Y + gy, r, s * t * 2, col);
+  // the small stamp over the sweets, in the beat of the big press
+  const sx = X + 201, sy = Y + 180, hit = pressDown(u) ? 0 : 9;
+  if (vis(sx, sy, 40)) { R1(sx - 16, sy - 26, 4, 34, '#5a2a48'); R1(sx + 12, sy - 26, 4, 34, '#5a2a48'); R1(sx - 16, sy - 28, 32, 5, '#c890a8'); R1(sx - 2, sy - 23, 4, 16 - hit, '#c8ccd2'); R1(sx - 10, sy - 10 - hit, 20, 10, '#3a1426'); R1(sx - 9, sy - 9 - hit, 18, 8, '#ff4d6d'); }
+  // the crates: one fills with four sweets per beat, then the row moves on
+  const cy = Y + 380;
+  if (vis(X + 226, cy, 70)) {
+    const mv = smooth(clamp((beat - .85) / .15, 0, 1)) * 32, full = Math.floor(beat / .85 * 4.99);
+    R1(X + 174, cy + 9, 102, 5, '#3a1426');
+    for (let q = 0; q < 4; q++) {
+      const x = Math.round(X + 201 + (q - 1) * 32 + mv); if (x < X + 184 || x > X + 266) continue;
+      R1(x - 13, cy - 10, 26, 20, '#3a1426'); R1(x - 12, cy - 9, 24, 18, '#c88a40'); R1(x - 10, cy - 7, 20, 14, '#7a4a1c');
+      const n = q > 1 ? 4 : q === 1 ? full : 0; for (let e = 0; e < n; e++) sweet(x - 5 + (e % 2) * 10, cy - 3 + (e >> 1) * 6, e + q, 3);
+    }
+    // a sweet drops off the end of the belt
+    const f = (beat / .85 * 5) % 1; if (beat < .8) sweet(X + 201, Y + 358 + f * 20, Math.floor(beat * 6), 4);
+  }
+  // the big press throws a wrapped sweet onto the belt after every stroke
+  if (u < .7 && vis(F.press.x + 50, F.press.y, 30)) { const f = smooth(u / .7); sweet(F.press.x + 36 + f * 25, F.press.y - Math.sin(f * Math.PI) * 14, 2, 6); }
+  // the chute between the two ways: balls roll down it in bends
+  const chx = X + 89, y0 = Y + 84, y1 = Y + 340, wx = y => chx + Math.sin((y - y0) / 17) * 11;
+  if (vis(chx, cam.y + VH / 2, 30)) {
+    const a = Math.max(y0, cam.y - 8), b = Math.min(y1, cam.y + VH + 8);
+    for (let y = Math.floor(a / 2) * 2; y < b; y += 2) R1(Math.round(wx(y)) - 7, y, 14, 2, '#3a1426');
+    for (let y = Math.floor(a / 2) * 2; y < b; y += 2) R1(Math.round(wx(y)) - 5, y, 10, 2, '#fff0f6');
+    for (let q = 0, y = y0 + (t * 46) % 26; y < y1; y += 26, q++) if (y > a - 6 && y < b + 6) { const k = q - Math.floor(t * 46 / 26) + 3000; disc(Math.round(wx(y)), Math.round(y), 5, '#3a1426'); disc(Math.round(wx(y)), Math.round(y), 4, SPR[k % 5]); const r = y / 5; R1(Math.round(wx(y) + Math.cos(r) * 2), Math.round(y + Math.sin(r) * 2), 2, 2, '#ffffff'); }
+  }
+}
+
+// the car wash of the lemonade bay: two arches with nozzles over the lane, brushes that turn on both sides, spray
+function drawWash(S) {
+  const [lx, ly] = S.fount, k = (G.time * 14) | 0;
+  for (const s of [-1, 1]) {
+    const y = ly + s * 18;
+    ctx.globalAlpha = .25; ell(lx + 3, y + 5, 14, 6, '#0a2a4a'); ctx.globalAlpha = 1;
+    for (let q = -12; q <= 12; q++) { const h = 6 + ((q + k * s) & 1), c2 = ((q + k * s) % 6 + 6) % 6 < 3 ? '#1e6ebe' : '#ffffff'; R1(lx + q, y - (h >> 1) - 1, 1, h + 2, c2); }
+    R1(lx - 14, y - 1, 28, 2, '#ffd23f');
+  }
+  for (const [ax, ay] of S.posts) {
+    for (const s of [-1, 1]) { R1(ax - 4, ay + s * 21 - 3, 8, 7, '#0e3a66'); R1(ax - 3, ay + s * 21 - 2, 6, 5, '#ffffff'); }
+    ctx.globalAlpha = .3; R1(ax - 2, ay - 14, 10, 32, '#0a2a4a'); ctx.globalAlpha = 1;
+    R1(ax - 4, ay - 26, 8, 44, '#0e3a66');
+    for (let q = 0; q < 42; q++) R1(ax - 3, ay - 25 + q, 6, 1, (q >> 2) & 1 ? '#ffe85a' : '#ffffff');
+    for (let q = -16; q <= 12; q += 7) for (let e = 0; e < 3; e++) R1(ax - 7 - e * 3 + ((k + e) % 3), ay + q + ((k + q) & 1), 2, 1, e % 2 ? '#ffffff' : '#fff27a');
+  }
+}
+
+// the rolling pin (over the cars: it rolls over them): it rocks before it starts, its lamps at the strip blink
+function drawPin(P, t) {
+  const a = pinAt(P, t), rock = a.warn > 0 ? Math.sin(G.time * 40) * 1.5 * a.warn : 0, x = Math.round(P.x), y = Math.round(a.y + rock), turn = a.y * .6;
+  if (a.warn > 0 || a.roll) { const on = ((G.time * 8) | 0) % 2; for (const [x0, y0] of [[P.box[0] - 6, 893], [P.box[2] + 6, 893], [P.box[0] - 6, 947], [P.box[2] + 6, 947]]) { disc(x0, y0, 5, '#1b120c'); disc(x0, y0, 4, on ? '#ffd23f' : '#7a5a10'); } }
+  else for (const [x0, y0] of [[P.box[0] - 6, 893], [P.box[2] + 6, 893], [P.box[0] - 6, 947], [P.box[2] + 6, 947]]) { disc(x0, y0, 5, '#1b120c'); disc(x0, y0, 4, '#7a5a10'); }
+  ctx.globalAlpha = .35; R1(x - P.hw + 3, y - PIN.r + 6, P.hw * 2, PIN.r * 2, '#2a120a'); ctx.globalAlpha = 1;
+  for (const s of [-1, 1]) { R1(s < 0 ? x - P.hw - 5 : x + P.hw, y - 3, 5, 6, '#5a0e1a'); R1(s < 0 ? x - P.hw - 4 : x + P.hw, y - 2, 4, 4, '#e8344a'); }
+  for (let q = -PIN.r; q < PIN.r; q++) {
+    const f = q / PIN.r, w = Math.asin(clamp(f, -1, 1)) * PIN.r + turn, band = ((w % 9) + 9) % 9 < 1.2;
+    R1(x - P.hw, y + q, P.hw * 2, 1, q === -PIN.r || q === PIN.r - 1 ? '#5a3416' : band ? '#a8703a' : f < -.35 ? '#f4d09a' : f < .4 ? '#dda868' : '#b8803f');
+  }
+  R1(x - P.hw, y - PIN.r, 1, PIN.r * 2, '#5a3416'); R1(x + P.hw - 1, y - PIN.r, 1, PIN.r * 2, '#5a3416');
 }
 
 // the press: its frame, the head high up (it comes down every 2.4 s); its shadow on the belt grows before it falls
@@ -398,6 +565,7 @@ function drawPressHead(F, u) {
   R1(x - PRESS.hw, yy - PRESS.hh, PRESS.hw * 2, PRESS.hh * 2, '#3a1828');
   for (let q = -PRESS.hw + 1; q < PRESS.hw - 1; q += 6) R1(x + q, yy - PRESS.hh + 1, 3, PRESS.hh * 2 - 2, (q / 6 | 0) % 2 ? '#ff4d6d' : '#ffffff');
   R1(x - PRESS.hw, yy - PRESS.hh, PRESS.hw * 2, 2, '#ffb3c6');
+  for (const s of [-1, 1]) { const on = (pressWarn(u) || pressDown(u)) && ((G.time * 8) | 0) % 2; disc(x + s * (PRESS.hw + 3), y - 50, 4, '#1b120c'); disc(x + s * (PRESS.hw + 3), y - 50, 3, on ? '#ffd23f' : '#7a5a10'); }
 }
 
 // on the ground (under the cars): the chocolate streams with their glossy front, glints, the moving belts, the press shadow, the trampolines,
@@ -422,7 +590,9 @@ function drawSuessGround() {
       else { const o = ((G.time * Math.abs(fx) * .8) % 8) * Math.sign(fx); for (let x = x0 + ((o % 8) + 8) % 8; x <= x1; x += 8) ctx.fillRect(Math.round(x), y0, 1, y1 - y0 + 1); for (let y = y0 + 6; y < y1; y += 14) for (let q = 0; q < 3; q++) R1(Math.round((x0 + x1) / 2 + 4 - q * 3), y + q, 2, 1, '#ffffff'); }
     }
     drawPressShadow(F, ev.swPress || 0);
+    drawWorks(F, ev.swPress || 0);
   }
+  S.brooks.forEach((B, b) => { if (inView(B.pond[0], B.pond[1], 90)) drawBrook(B, b); });
   for (let q = 0; q < S.nTramp; q++) { const J = T.jumps[q]; if (inView(J.x, J.y)) drawTramp(J); }
   // gingerbread men walk along the road and wave
   for (const m of S.men) {
@@ -489,9 +659,8 @@ function drawSuessAbove(cx, cy) {
   }
   // worker gummy bears at their levers (inside, only when you are in there)
   if (S.inFactory) for (const [x, y] of S.workers) { const w = ((G.time * 2 + x) | 0) % 2; disc(x + 10, y, 4, '#ffb02e'); disc(x + 10, y - 5, 3, '#ffb02e'); R1(x + 14, y - 8 - w * 3, 2, 6, '#5a5a62'); R1(x + 13, y - 10 - w * 3, 4, 3, '#ff4d6d'); }
-  // the lemonade fountain: two jets arch over the bay
-  const [lx, ly] = S.fount;
-  if (inView(lx, ly, 60)) for (const [px2, py2] of S.posts) for (let q = 0; q <= 12; q++) { const f = q / 12, x = px2 + (lx - px2) * f * 1.1, y = py2 + (ly - py2) * f * 1.1 - 20 * Math.sin(f * Math.PI); R1(Math.round(x), Math.round(y + ((G.time * 30 + q) % 2)), 2, 2, q % 3 ? '#fff27a' : '#ffffff'); }
+  if (inView(S.fount[0], S.fount[1], 60)) drawWash(S);
+  if (inView(S.pin.x, 920, 70)) drawPin(S.pin, ev.t);
   // the ice cream lanterns glow
   for (const L of S.lamps) if (inView(L.x, L.y)) { ctx.globalAlpha = .25 + .1 * Math.sin(G.time * 3 + L.x); disc(L.x, L.y, 6, L.col); ctx.globalAlpha = 1; disc(L.x, L.y + 1, 3, L.col); R1(L.x - 1, L.y - 1, 1, 1, '#ffffff'); }
   // gummy bears (some hop on the spot)
@@ -528,6 +697,7 @@ function drawSuessAbove(cx, cy) {
     else if (p.t === 'fizz') { ctx.globalAlpha = p.life / p.ml; R1(Math.round(p.x), Math.round(p.y), 2, 2, p.col); R1(Math.round(p.x), Math.round(p.y), 1, 1, '#ffffff'); }
     else if (p.t === 'floss') { ctx.globalAlpha = p.life / p.ml; disc(Math.round(p.x), Math.round(p.y), 2, p.col); }
     else if (p.t === 'puff') { ctx.globalAlpha = .6 * p.life / p.ml; disc(Math.round(p.x), Math.round(p.y), Math.round(3 + (1 - p.life / p.ml) * 5), p.col); }
+    else if (p.t === 'soap') { const r = Math.round(p.r); ctx.globalAlpha = Math.min(1, p.life / p.ml * 2) * .85; disc(Math.round(p.x), Math.round(p.y), r, '#7cc8f4'); disc(Math.round(p.x), Math.round(p.y), r - 1, '#eefaff'); }
     else if (p.t === 'spr') { ctx.globalAlpha = 1; R1(Math.round(p.x), Math.round(p.y - (p.z || 0)), p.v ? 1 : 3, p.v ? 3 : 1, p.col); }
   }
   ctx.globalAlpha = 1;
