@@ -327,7 +327,11 @@ function suessLane(c, i, lane) {
 function suessThrottle(c, thr) {
   const T = G.T, S = T.suess, N = T.N, W = c.swWay;
   if (W && W.kind === 'bay') thr = Math.min(thr, .6);
-  else if (W && W.kind === 'walk') thr = c.surf === BELT ? 1 : Math.min(thr, .85);
+  else if (W && W.kind === 'walk') {
+    // (the walk is one car wide: the one behind lets the other go first, side by side they wedged in its bend)
+    const wait = G.cars.some(o => { const V = o.swWay; return o !== c && V && V.kind === 'walk' && (V.k > W.k || (V.k === W.k && G.cars.indexOf(o) < G.cars.indexOf(c))) && V.k - W.k < 14 && (o.x - c.x) ** 2 + (o.y - c.y) ** 2 < 24 * 24; });
+    thr = wait ? Math.min(thr, .3) : c.surf === BELT ? 1 : Math.min(thr, .85);
+  }
   else if (W && W.kind === 'lane') { const d = c.x - S.pin.x - S.pin.hw - 9; if (d > -2 && d < 80 && pinDanger(c, d)) thr = d > 30 ? .3 : Math.hypot(c.vx, c.vy) > 18 ? -.5 : d > 10 ? .15 : 0; }
   else if (W && W.kind === 'stones') thr = Math.min(thr, .82);
   else {
