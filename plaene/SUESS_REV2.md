@@ -198,3 +198,30 @@ Abweichungen vom Grundriss:
 **Klebrig dosiert:** Karamell `[.38 + .16·mud]` (mindestens .45, höchstens .72) mal Höchsttempo, Haftung 3,5·mud, danach hält es 0,35 s / mud nach (Tempo bis −42 %, ausblendend, Fäden); Kaugummi .32, nach dem Platzen einer Blase 0,5 s .3; alles über den Hook `surf`, keine Dämpfung mehr.
 
 **Messwerte:** `check('SUESS')` auf LEICHT, MITTEL, SCHWER mit 3, 5 und 10 Autos jeweils alle im Ziel, nichts hängt fest, keine Abkürzung, Aufstellung 0°; ohne Ereignisse ebenso. Runde mit dem Bot 29–38 s (SCHWER 29–33 s, LEICHT 31–38 s; Mittellinie 4266 px), Rennen 110–190 s. Geplant waren 45–50 s (wie bei Dschungel und Weltall kürzer geworden). Die KI nutzt alle Wege: auf SCHWER mit 10 Autos etwa 10–12 Überquerungen der Marshmallows (ohne Sturz), 3–4 Krokantspur, 3–4 Wartungsgang, 3–7-mal platt unter der Presse; auf LEICHT 16–18 Krokantspur, 21–25 Wartungsgang, keine Marshmallows. Bau 1,3 s am Stück (warm; 1,9 s beim ersten Bau), im selben Lauf Weltall 1,4 s, Dschungel 1,4 s. Frame-Zeit Desktop 0,8–1,9 ms mit 10 Autos (am höchsten im Wald), Mobilgröße nicht gemessen.
+
+## Nacharbeit (2026-12-27, nach der Testfahrt vom 2026-11-22)
+
+Umgesetzt 1S13-8 bis 1S13-16, 1S13-7 teilweise (`rev: 3`):
+
+- **Dorf (1S13-13, 1S13-9):** Geradeaus über die Wiese war bis 1,3 s schneller als die Schleife und ohne Risiko (`check` sieht das nicht, es prüft nur Geraden bis 220 px). Dort liegt jetzt die Bäckergasse: zwei Karamellflächen, dazwischen ein Nudelholz im Takt. Außen herum gibt es ein Brause-Pad ohne Kaugummi und die Waschanlage. Zäune schließen alles andere, auch die Wiese zwischen See und Fabrik.
+- **Schilder und Zäune (1S13-10, 1S13-14):** alle neu gesetzt, zwei Tests halten das fest.
+- **Fabrik (1S13-11, 1S13-8), Waschanlage (1S13-12), Trampoline und Karamell (1S13-15):** siehe ROADMAP.
+- **Zweites Trampolin je Bach:** bewusst nicht (Quellseite 60, 30 und 48 px breit, und sie ist die kürzere Seite).
+- **Riesentorten:** Die S-Kurve vor der Krokantbrücke gleicht den Zeitgewinn durch das freie Pad aus, damit die Runde nicht kürzer wird (Mittellinie 4440 statt 4266 px).
+
+**Dorf, gemessen** von (620, 920) bis (120, 800), 38 Startzeiten je Auto über den Takt des Nudelholzes, ohne auf das Nudelholz zu achten:
+
+| Auto | Dorfplatz mit Pad | Gasse frei | Gasse, platt gewalzt | Gasse im Mittel | Waschanlage |
+|---|---|---|---|---|---|
+| FLITZER | 5,22 s | 4,97 s | 6,53 s | 5,36 s | 7,45 s |
+| POLIZEI | 5,37 s | 5,05 s | 6,57 s | 5,51 s | 7,30 s |
+| KRANKENWAGEN | 5,65 s | 5,03 s | 6,57 s | 5,51 s | 7,32 s |
+| FEUERWEHR | 5,85 s | 5,00 s | 6,52 s | 5,49 s | 7,68 s |
+| MONSTER | 5,88 s | 5,07 s | 6,57 s | 5,53 s | 7,93 s |
+| TRAKTOR | 6,02 s | 5,03 s | 6,53 s | 5,51 s | 7,45 s |
+
+Blind gefahren trifft das Nudelholz 10 bis 12 von 38 Mal. Die Gasse macht außerdem golden (Dreck etwa 0,6). Für schnelle Autos lohnt sie sich nur mit gutem Takt, Geländewagen haben dort einen echten Vorteil.
+
+**Runde mit dem Bot** (je 36 Runden, 10 Autos, mit Ereignissen, alt gegen neu im selben Lauf): SCHWER 31,4 gegen 31,4 s, MITTEL 31,5 gegen 32,2 s; LEICHT (12 Runden) 32,9 gegen 33,1 s. `check` auf allen Stufen mit und ohne Ereignisse ohne Hinweise, mit 3 und 5 Autos auf MITTEL und SCHWER ebenso.
+
+**Bauzeit** (alt gegen neu im Wechsel): erster Bau in der Seite 1,46–1,81 s gegen 1,03–1,08 s, warm 1,13–1,35 s gegen 0,53–0,75 s. Bild, obere Ebene und Boden-Codes aller 15 Strecken sind nach den Änderungen am Kern bitgleich.
