@@ -659,7 +659,7 @@ Streckenereignis: (Vorschlag) Umstürzende Baumstämme und schwingende Lianen; F
 Änderung: Mud ist Sumpf, dichtes Laub verdeckt Teile der Strecke. ✅ umgesetzt (Rev 2: Sumpf statt Matsch, Laubdach über dem Unterholz)
 
 ## 12. Weltall
-Status: **Rev 3 umgesetzt** (Nacharbeit nach der Testfahrt 2026-11-22, Plan `plaene/WELTALL_REV2.md`; Rev 2 vom 2026-11-20; Streckenname `WELTALL`, `rev: 3`, Theme `weltall`, Musik `space` in Schichten nach Runden, Streckenereignisse Asteroiden `asteroiden` und Schwarzes Loch `schwarzesloch`; Code in `src/spacemap.js` und `src/space.js`; Karte 1700×1000, Runde 29–32 s ohne und 33–46 s mit Ereignissen, mit dem Bot). Im Cup PLATIN eingetragen. Abnahme durch den Nutzer offen (ROADMAP 1S12-5). Der Prototyp darunter (1360×765, Runde 25–30 s) ist ersetzt.
+Status: **Rev 3 umgesetzt** (Nacharbeit nach der Testfahrt 2026-11-22, Plan `plaene/WELTALL_REV2.md`; Rev 2 vom 2026-11-20; Streckenname `WELTALL`, `rev: 3`, Theme `weltall`, Musik `space` in Schichten nach Runden, Streckenereignisse Asteroiden `asteroiden` und Schwarzes Loch `schwarzesloch`; Code in `src/spacemap.js` und `src/space.js`; Karte 1700×1000, Runde 29–32 s ohne und 30–54 s mit Ereignissen, mit dem Bot). Im Cup PLATIN eingetragen. Abnahme durch den Nutzer offen (ROADMAP 1S12-5). Der Prototyp darunter (1360×765, Runde 25–30 s) ist ersetzt.
 
 ### Rev 3: der Orbit (gilt, `rev: 3`; ersetzt den Prototyp darunter)
 Die Bahnen der Himmelskörper bestimmen die Strecke. Rundenverlauf im Uhrzeigersinn:
