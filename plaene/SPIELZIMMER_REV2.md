@@ -2,6 +2,8 @@
 
 Stand: 2026-10-31, Branch `map_pack`. Eigener Plan für den Umbau des Spielzimmers (Strecke 14, Cup 5) in das neue Format. Er steht bewusst nicht in `ROADMAP.md`; dort bleibt nur der Block `1S14` mit einem Verweis hierher. Grundlage: Prototyp in `src/toys.js` und `src/toymap.js`, `Strecken.md` Abschnitt 14 (mit „Fehlt noch“), ROADMAP 1S14-1 bis 1S14-5, Skills `strecke` und `mechanik`, Streckendesign-Grundsätze in `CLAUDE.md`. Gemeinsamer Rahmen: `plaene/REWORKS_CUP4_CUP5.md`. Vorbild: `plaene/EIS_REV2.md`, `plaene/WUESTE_REV3.md`, `plaene/VULKAN_REV2.md` (Branch `vulkan_rev2`).
 
+**Stand 2026-12-27: Rev 3, ohne Schreibtisch und ohne Weg über das Bett** (Abschnitt „Nacharbeit“ ganz unten; was der Plan über Bett-Oberseite, Schreibtisch, Lineal, Murmelbahn und Ebenen sagt, gilt nicht mehr).
+
 **Stand 2026-11-21: alle Pakete K1 bis K8 umgesetzt** (Abschnitt „Umsetzung“ am Ende), Abnahme durch den Nutzer offen. **Status je Paket** wird hier gepflegt. Erst beim Abschluss (K8) wird `ROADMAP.md` nachgezogen: 1S14, Tabelle, 1A-4, 1M-2, 1P-1, 1P-2, 3E-6.
 
 Grobes Mockup von Claude (2026-10-31, ersetzt kein Mockup des Nutzers): [mockups/SPIELZIMMER_REV2.svg](mockups/SPIELZIMMER_REV2.svg)
@@ -202,3 +204,21 @@ Abweichungen vom Grundriss:
 **Messwerte:** `check('SPIELZIMMER')` auf LEICHT, MITTEL, SCHWER mit 3, 5 und 10 Autos jeweils alle im Ziel, nichts hängt fest, keine Abkürzung, Aufstellung 0°; ohne Ereignisse ebenso. Runde mit dem Bot 34–36 s (Ziel 50–55 s nicht erreicht, 1S14-7). Bau 1,3 s am Stück (kalt), 0,6 s warm. Frame mit 10 Autos 1,1–1,4 ms.
 
 **Offen:** Abnahme, Lied anhören (1S14-5), Rundenlänge (1S14-7), Spuren auf der Decke (1S14-8), Handfahrt unter dem Bett (1S14-9).
+
+## Nacharbeit (Nutzer 2026-12-27)
+
+Vorgabe: „Kein Schreibtisch und kein Bett mehr. Ab jetzt immer unter dem Bett durch!“ Dazu die offenen Punkte der Testfahrt vom 2026-11-22. Ergebnis ist Rev 3 (`rev: 3`, 1S14-16).
+
+- **Kurs:** Start nach Norden, Parkettkurve, über die Eisenbahn gerade ins Tor an der Westseite des Betts, unter dem Bett um einen Karton herum, an der Südseite hinaus, dann drei Schenkel vor dem Bett (um Xylophon und Spielzeuggarage), Stadt-Feld, Waschbucht, Startgerade. Mittellinie 5228 px (vorher 4976).
+- **Wege zur Wahl:** Staubspur unter dem Bett (`under.trail`), Knete-Gasse neben der Garage (`kneteWay`), Stadt-Feld, Waschbucht.
+- **Bett:** nur noch Möbel, eigenes Bild über den Autos mit zwei Toren. Nahe an einem Tor und darunter blendet es aus (`S.open`), darunter Lichtkarte (Dunkel .56 statt .74).
+- **Entfernt:** Ebenen (`c.lvl`, `c.h`), Bettoberfläche `bedT`, Rampe, Falten- und Kissen-Sprung, Sturz unter das Bett, Schreibtisch mit Lineal, Malkasten, Murmelbahn, Treppe, die KI-Sonderfälle dafür, Codes 31, 32 und 123, Hook `deck`, Sprungfeld `lvl`.
+- **Saugroboter (1S14-13):** fährt auf der Mittellinie des Bodens hin und her (`iA`, `len`), 50 px/s, auf der Jagd 62; der Sogring (88 px) verschiebt die Autos direkt (über die Geschwindigkeit allein merkt man nichts, die Reifen halten dagegen). Nach einem Fang 4 s satt, das Opfer 9 s verschont. Ausgespuckt wird immer auf der Straße.
+- **Waschbucht (1S14-11)** und **Sternenprojektor statt Mond (1S14-15):** siehe `Strecken.md`.
+- **Murmeln** aus einem umgekippten Glas; eine Murmel verschwindet beim zweiten Treffer, sonst hielt eine in der Ecke ein Auto lange fest.
+
+**Messwerte** (Prüfrennen mit dem Endstand und Ereignissen, 32 mit 10 Autos, 12 mit 3 oder 5, alle Stufen): immer alle im Ziel, keiner hängt fest, Aufstellung 0°. Saubere Runde des Bots 36 s (vorher 34–36), mit Waschen 38–43 s, mit Roboterfang bis 50 s. Fänge je Rennen mit 10 Autos: LEICHT 8–17, MITTEL 8–12, SCHWER 6–9 (vorher 6 / 7 / 2 in je einem Rennen). Unter dem Bett 6,7–7,5 s. Staubspur gegen gefegten Weg: FLITZER 3,9 gegen 3,4 s, TRAKTOR 3,5 gegen 3,9 s; Knete-Gasse gegen außen herum: FLITZER 4,4 gegen 4,3 s, TRAKTOR 4,0 gegen 5,0 s. Bau kalt 0,9–1,0 s (vorher im selben Lauf 1,3–1,4 s). Zeichnen unter dem Bett und bei Licht aus je etwa 2,1 ms.
+
+`check` meldet zwei „fahrbare Abkürzungen“: beide führen durch die Knete-Gasse und sind gewollt.
+
+**Offen:** Abnahme, Lied anhören (1S14-5), Rundenlänge (1S14-7), Handfahrt unter dem Bett (1S14-9), Schwierigkeit gegen SUESS (1S14-17).

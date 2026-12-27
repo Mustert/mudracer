@@ -71,7 +71,7 @@ export const THEMES = {
     water: ['#40200f', '#4a2615', '#56301c', '#70422a'], shore: ['#fff8ec', '#f6e6cc'], grass: ['#f7b6d0', '#f2a8c6', '#fbc6dc'], grassEdge: '#e48cb2', tuft: '#ffffff',
     track: ['#2a2028', '#241b22', '#30262e'], trackEdge: '#0e080c', trail: '#e48cb2', roadTrail: '#4a3a44', trailA: .1, decor: 'suess', tree: 'none', treeCol: ['#000000', '#000000', '#000000', '#3a1a24'], trees: 0,
     ambient: 'butterfly', landCol: ['#ff4d6d', '#ffd93d', '#6bcb77', '#4d96ff', '#ffffff'] },
-  // kids' room: the printed road of the play mat, parquet (terrain 30, slippery), the bed and the desk up high, plasticine instead of mud in four
+  // kids' room: the printed road of the play mat, parquet (terrain 30, slippery), the way under the bed, plasticine instead of mud in four
   // colours (goo 'knete': colourful cars), the robot vacuum spits cars out grey (the cement set, see toys.js)
   spielzimmer: { ...MUDDY, mud: ['#e04848', '#3c6ee0', '#f2cc30'], mudEdge: '#7a2a2a', mudHi: '#ffffff', mudP: ['#e04848', '#3c6ee0', '#f2cc30', '#40b850'], mudTrail: ['#c84a6a', '#8a6ab0'], goo: 'knete',
     grass: ['#c8915a', '#bd8650', '#d29c64'], grassEdge: '#7e5230', tuft: '#ad7844', track: ['#6e747c', '#666c74', '#787e86'], trackEdge: '#f4f4ee', trail: '#4a7a3e', roadTrail: '#5a4a3a', trailA: .06,
@@ -447,47 +447,41 @@ const TRACK_DEFS = [
     donuts: [[40, 40], [1462, 40], [1462, 962], [60, 120]], lamps: [[640, 962], [840, 962], [1060, 962], [1230, 880], [176, 520], [520, 760]],
     bears: [[760, 300], [600, 270], [1100, 560], [1080, 820], [460, 640], [330, 780], [1460, 300], [1460, 600]],
     monster: [600, 50], candyBow: [1350, 240, 80], signs: [[430, 160, 'moor'], [1256, 410, 'factory'], [900, 340, 'stones']] },
-  // Spielzimmer Rev 2 (plaene/SPIELZIMMER_REV2.md): the kids' room as a room (walls all round, the toy car is small, the furniture huge). Start on
-  // the printed road of the play mat (north), the parquet corner, east over the wooden train, then the fork: up the ramp of books onto the bed
-  // (over the duvet with its folds, round to the pillows, the pillow throws you over the gap onto the desk) or under the bed (dark, dust, boxes,
-  // lost toys, the monster plush, the staircase of blocks up onto the desk). On the desk past the eraser, the watercolour (or the clean way round
-  // the paint box), over the ruler to the second table, down the marble run to the floor, through the building-block town on its baseplate,
-  // past the wash bay to the line (see toymap.js, toys.js). Levels: floor, bed, desk; whoever falls off the bed is under it and drives on there.
-  // rug, bed, desk tables = [x0, y0, x1, y1]; pillows (on the bed); sheet = x where the duvet ends at the head; teddy = [x, y]; folds = x of the
-  // fold hills on the way over the duvet; ramp = the books from [x, y] to [x, y]; lip = the end of the pillow (the jump); under = the way under the
-  // bed (points, half width; stairs = [x, y top, y bottom] of the staircase onto the desk; dust = [x, y, r] in the bends; boxes, toys, monster,
-  // lights = where light falls in, slats = x of the slats seen from below); ruler = [x, half width] over the gap between the tables; tower = the
-  // marble run [x, y, r]; paintFork = the clean way round the paint box (points, half width); paints = watercolour [x, y, r, colour]; knete =
-  // plasticine [x, y, r, colour]; city = the building-block town (box of the baseplate, houses [x, y, w, h, colour], the castle); blockWall = the
-  // wall of blocks from x to x at y; bay = the wash bay (points, half width); train = the loop [x, y, rx, ry] (event spielzeug), station; wind =
-  // the wind-up car (start, box); marble = where the marbles come out and where they roll; domino = the tower [x, y], n stones, step; robot = its
-  // dock and the box it may go (event saugroboter); the rest is furniture and toys
-  { name: 'SPIELZIMMER', rev: 2, seed: 14, W: 1600, H: 1000, theme: 'spielzimmer', song: 'toys', events: ['spielzeug', 'saugroboter', 'schlafenszeit'], wall: [], wash: null, toys: true, cement: [],
-    poly: [[150, 580, 0], [150, 130, 80], [1465, 130, 75], [1465, 600, 55], [1050, 600, 45], [1050, 795, 40], [1480, 795, 40], [1480, 875, 40], [780, 875, 45], [780, 770, 45], [600, 770, 50], [600, 925, 45], [400, 925, 50], [330, 870, 40], [150, 870, 70]],
+  // Spielzimmer Rev 3 (plaene/SPIELZIMMER_REV2.md, "Nacharbeit"): the kids' room as a room (walls all round, the toy car is small, the furniture huge),
+  // all of it on the floor. Start on the printed road of the play mat (north), the parquet corner, east over the wooden train, straight under the bed
+  // (dark, a taped way between boxes, a trail through the dust as a short cut), out at its south side, west along the xylophone, back east, round the toy
+  // garage (or down the lane full of plasticine), west through the building-block town on its baseplate, past the wash bay to the line (toymap.js, toys.js).
+  // rug, bed = [x0, y0, x1, y1]; pillows (on the bed); sheet = x where the duvet ends at the head; teddy = [x, y]; under = below the bed: in = y where
+  // the way goes in at the west side, out = x where it comes out at the south side, trail = the trail through the dust (points, half width), dust =
+  // [x, y, r] in the bends, boxes, toys, monster, lights = where light falls in, slats = x of the slats seen from below; kneteWay = the lane full of
+  // plasticine (points, half width, full = from y to y); knete = patches of plasticine [x, y, r, colour]; city = the building-block town (box of the
+  // baseplate, houses [x, y, w, h, colour], the castle); blockWalls = the walls of blocks [x0, y0, x1, y1]; bay = the wash bay (points, half
+  // width), washBoard = its sign; train = the loop [x, y, rx, ry] (event spielzeug), station; wind = the wind-up car (start, box); marble = where the
+  // marbles come out of the jar and where they roll; domino = the tower [x, y], n stones, step; robot = its dock (event saugroboter); xylo, chest,
+  // garage, jar, nightTable, books, bricks = boxes [x, y, w, h, colour], basket, drums, tops, rings = [x, y, r, colour]; the rest is furniture and toys
+  { name: 'SPIELZIMMER', rev: 3, seed: 14, W: 1600, H: 1000, theme: 'spielzimmer', song: 'toys', events: ['spielzeug', 'saugroboter', 'schlafenszeit'], wall: [], wash: null, toys: true, cement: [],
+    poly: [[150, 580, 0], [150, 130, 80], [1090, 130, 45], [1090, 260, 45], [1250, 260, 45], [1250, 130, 45], [1440, 130, 50], [1440, 540, 55], [960, 540, 60], [960, 700, 60], [1460, 700, 60], [1460, 875, 60], [780, 875, 45], [780, 770, 45], [600, 770, 50], [600, 925, 45], [400, 925, 50], [330, 870, 40], [150, 870, 70]],
     mud: [], water: [], ponds: [],
     rug: [70, 200, 800, 800],
-    bed: [960, 26, 1548, 420], pillows: [[1400, 40, 1534, 226], [1400, 238, 1534, 404]], sheet: 1392, teddy: [1240, 290], folds: [1075, 1175, 1275],
-    ramp: [[790, 130], [960, 130]], lip: [1465, 400],
-    under: { pts: [[690, 130, 0], [770, 140, 35], [880, 320, 55], [1010, 320, 45], [1090, 228, 45], [1200, 228, 45], [1262, 320, 45], [1340, 320, 45], [1340, 598, 38], [1280, 600, 0]], half: 26,
-      stairs: [1340, 420, 505], dust: [[905, 292, 18], [1040, 290, 14], [1150, 252, 16], [1228, 296, 14], [1312, 350, 16], [990, 350, 12]],
-      boxes: [[1030, 352, 70, 44], [1110, 290, 70, 50], [1200, 120, 80, 60], [1080, 120, 70, 70], [1380, 250, 60, 60], [960 + 40, 160, 50, 40]],
-      toys: [[1150, 214, 'marble', 1], [1300, 336, 'die', 0], [960, 302, 'sock', 3], [1218, 240, 'stub', 2]], monster: [1420, 345],
-      lights: [[962, 320], [1340, 420], [1110, 418], [1250, 418]], slats: [1000, 1060, 1120, 1180, 1240, 1300, 1360, 1420, 1480] },
-    desk: [[1000, 505, 1560, 700], [1000, 745, 1560, 925]], ruler: [1050, 18], tower: [945, 875, 55],
-    paintFork: { pts: [[1250, 600, 0], [1225, 664, 24], [1140, 664, 24], [1115, 600, 0]], half: 14 }, paintbox: [1150, 634, 70, 14],
-    paints: [[1165, 606, 9, 1], [1196, 594, 10, 0], [1228, 612, 8, 2], [1150, 622, 6, 3], [1210, 624, 6, 1]],
-    crayons: [[1120, 562, 58, 0], [1185, 562, 58, 1], [1236, 835, 64, 1], [1305, 835, 64, 2], [1374, 835, 56, 3]], eraser: [1352, 576, 24, 13], divider: [1003, 826, 228, 18], chair: [905, 714, 990, 812],
-    hefte: [[1020, 512, 60, 40, 1], [1088, 516, 52, 36, 3]], notes: [[1390, 518, 2], [1412, 528, 0], [1300, 520, 3]], cup: [1530, 528],
-    openBook: [1158, 508, 96, 50], mug: [1540, 890], projector: [1530, 590], lamp: [1534, 672], lampHead: [1500, 628],
-    knete: [[845, 898, 16, 0], [578, 850, 15, 1], [470, 948, 16, 2], [690, 750, 15, 3]],
+    bed: [960, 26, 1548, 420], pillows: [[1400, 40, 1534, 226], [1400, 238, 1534, 404]], sheet: 1392, teddy: [1240, 250],
+    under: { in: 130, out: 1440, trail: { pts: [[1030, 130, 0], [1110, 82, 40], [1230, 82, 40], [1310, 130, 0]], half: 22 },
+      dust: [[1064, 166, 11], [1118, 236, 12], [1222, 236, 12], [1068, 284, 12], [1412, 162, 12], [1466, 330, 14], [1274, 284, 11]],
+      boxes: [[1128, 114, 84, 106], [1288, 168, 60, 78], [1296, 250, 56, 74], [1288, 328, 62, 84], [972, 176, 74, 60], [990, 262, 60, 56], [1010, 336, 80, 64], [1140, 310, 92, 60], [1490, 56, 48, 64], [1492, 200, 46, 70], [1490, 330, 44, 60], [980, 36, 60, 44], [1370, 36, 60, 46]],
+      toys: [[1112, 316, 'marble', 1], [1388, 330, 'die', 0], [1246, 316, 'sock', 3], [1500, 150, 'stub', 2]], monster: [1378, 238],
+      lights: [[968, 112], [968, 150], [1424, 414], [1456, 414], [1010, 418], [1110, 418], [1250, 418], [1360, 418], [1540, 418]], slats: [1000, 1060, 1120, 1180, 1240, 1300, 1360, 1420, 1480] },
+    kneteWay: { pts: [[1250, 700, 0], [1346, 712, 45], [1346, 862, 45], [1250, 875, 0]], half: 28, full: [728, 840] },
+    knete: [[1044, 897, 15, 0], [578, 850, 15, 1], [470, 948, 16, 2], [690, 750, 15, 3], [1310, 519, 15, 2], [1150, 519, 15, 1], [1092, 722, 15, 0], [1340, 897, 15, 3]],
     city: { box: [360, 712, 890, 970], houses: [[640, 830, 110, 52, 1], [650, 906, 100, 44, 2], [370, 740, 70, 40, 3], [810, 935, 70, 26, 5]], castle: [455, 790, 545, 850] },
-    blockWall: [195, 1000, 703],
-    bay: { pts: [[322, 870, 0], [292, 936, 24], [235, 936, 24], [218, 872, 0]], half: 17 },
+    blockWalls: [[195, 703, 871, 703], [880, 452, 880, 781], [871, 452, 952, 452], [871, 790, 1151, 790]],
+    bay: { pts: [[322, 870, 0], [292, 936, 24], [235, 936, 24], [218, 872, 0]], half: 17 }, washBoard: [214, 957, 100, 40],
     train: [440, 160, 170, 100], station: [440, 46], wind: { start: [420, 470], box: [90, 215, 790, 690] },
-    marble: { out: [890, 897], dir: [-1, .3] }, domino: { x: 520, y: 872, n: 12, step: 7 }, robot: { dock: [38, 380], box: [30, 30, 950, 970] },
+    marble: { out: [956, 822], dir: [-.45, .9] }, domino: { x: 520, y: 872, n: 12, step: 7 }, robot: { dock: [38, 380] },
     dollhouse: [250, 360, 120, 70], toybox: [560, 260, 76, 50], shelf: [780, 940], window: [150, 330], door: [520, 680],
-    drawings: [[560, 30, 16, 0], [600, 28, 14, 1], [1600 - 600, 26, 12, 2]], nightlight: [30, 540], sign: [700, 196],
-    ball: [640, 560, 13], duck: [96, 950], socks: [[820, 420, 0], [1560 - 40, 470, 1]], puzzle: [[660, 360, 2], [300, 600, 1], [880, 600, 3], [540, 640, 0]],
+    drawings: [[560, 30, 16, 0], [600, 28, 14, 1], [1600 - 600, 26, 12, 2]], nightlight: [30, 540], sign: [884, 202], nightTable: [1500, 452, 64, 40], projector: [1532, 472],
+    xylo: [1030, 584, 330, 72], chest: [1366, 582, 114, 62], basket: [1528, 612, 38], garage: [1158, 746, 156, 88], jar: [962, 806, 48, 32],
+    drums: [[838, 330, 26, 0], [1004, 756, 18, 1], [1396, 944, 20, 3]], tops: [[1044, 757, 11], [1100, 757, 11]], rings: [[1534, 730, 24]],
+    books: [[1090, 926, 84, 40, 0], [1190, 932, 54, 34, 2], [1510, 900, 54, 60, 1], [1040, 456, 70, 42, 4]], bricks: [[1376, 748, 48, 40, 3], [1376, 792, 48, 40, 1], [1430, 940, 40, 20, 0], [1478, 930, 20, 30, 2], [1524, 800, 40, 30, 3], [1200, 456, 40, 30, 5], [1246, 466, 20, 20, 0]], slippers: [[1336, 474, 1]],
+    ball: [640, 560, 13], duck: [96, 950], socks: [[820, 420, 0], [1270, 944, 1]], puzzle: [[1150, 480, 1], [1006, 950, 2], [1530, 680, 0], [660, 360, 2], [300, 600, 1], [880, 600, 3], [540, 640, 0]],
     streets: [[200, 520, 780, 528], [460, 220, 468, 690]], prints: [[230, 470, 26, 22], [520, 470, 28, 22], [600, 300, 24, 20], [520, 560, 26, 20], [680, 620, 30, 22]],
     ptrees: [[300, 560, 9], [420, 560, 10], [560, 420, 9], [720, 400, 8], [380, 270, 9]], ppond: [640, 440, 34, 18], zebra: [150, 300] },
   // The rainbow Rev 2 (the finale, plaene/REGENBOGEN_REV2.md): a lap of honour over the clouds between five floating coins, each with two

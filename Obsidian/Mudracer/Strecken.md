@@ -5,7 +5,7 @@ Stand 2026-10-14, Branch `map_pack`. Die Strecken 1 bis 6 sind umgesetzt, 7 bis 
 
 **Keine Schrift-Ansagen (seit 2026-11-19):** Im Rennen erscheinen keine Wörter mehr über Autos, Tieren oder Ereignisorten und keine Bildschirmmeldungen. Wo unten bei den Strecken ein Text wie „MUH!“, „AUA, HEISS!“, „ZUG KOMMT“, „BOX BOX“, „SWING-BY!“, „SCHOKOLADE!“ oder „SCHLAFENSZEIT!“ beschrieben ist, gibt es heute nur noch Ton, Blinken, Schatten oder Warnzeichen.
 
-**Kartengröße:** Die Strecken sind 800×450 px groß (Standard), größer sind das Weltall (1700×1000 seit Rev 2), das Süßigkeitenland (1500×1000 seit Rev 2), das Spielzimmer (1280×720) und der Regenbogen (1440×810). Seit 2026-10-12 kann eine Strecke eine eigene Größe bekommen (`W` und `H` in ihrer Definition in `TRACK_DEFS`, `src/tracks.js`). Die Strecken werden erst gebaut, wenn sie gebraucht werden (im Hintergrund oder auf einem kurzen Ladebildschirm), also verlängern größere Karten den Spielstart nicht.
+**Kartengröße:** Die Strecken sind 800×450 px groß (Standard), größer sind das Weltall (1700×1000 seit Rev 2), das Süßigkeitenland (1500×1000 seit Rev 2), das Spielzimmer (1600×1000 seit Rev 2) und der Regenbogen (1440×810). Seit 2026-10-12 kann eine Strecke eine eigene Größe bekommen (`W` und `H` in ihrer Definition in `TRACK_DEFS`, `src/tracks.js`). Die Strecken werden erst gebaut, wenn sie gebraucht werden (im Hintergrund oder auf einem kurzen Ladebildschirm), also verlängern größere Karten den Spielstart nicht.
 
 **Zeitfahren-Rekorde:** Wiese (jetzt `rev: 2`), Wald, Strand und Regenbogen haben durch die Änderungen eine neue Revision (`rev: 1`). Ihre Rekorde starten neu (Schlüssel mit Zusatz `-r1`), die alten Zeiten bleiben unangetastet im Speicher.
 
@@ -846,9 +846,24 @@ Streckenereignis: (Vorschlag) Schokoladenfluss ergießt sich ab Runde 2 über Te
 Änderung: Mud ist Schokolade oder Karamell (klebrig, bremst stark), Waschanlage als Zuckerwasser-Dusche.
 
 ## 14. Spielzimmer
-Status: **Rev 2 umgesetzt** auf Branch `map_pack` (2026-11-21, Plan `plaene/SPIELZIMMER_REV2.md`; Streckenname `SPIELZIMMER`, `rev: 2`, Theme `spielzimmer`, Musik `toys` in Schichten nach Runden, Streckenereignisse Spielzeug `spielzeug`, Saugroboter `saugroboter` und Schlafenszeit `schlafenszeit` (neu, eigener Schalter); Code in `src/toymap.js` und `src/toys.js`; Karte 1600×1000, Runde 34–36 s mit dem Bot). Im Cup FANTASY eingetragen. Abnahme durch den Nutzer offen.
+Status: **Rev 3 umgesetzt** (2026-12-27, Plan `plaene/SPIELZIMMER_REV2.md`, Abschnitt „Nacharbeit“; Streckenname `SPIELZIMMER`, `rev: 3`, Theme `spielzimmer`, Musik `toys` in Schichten nach Runden, Streckenereignisse Spielzeug `spielzeug`, Saugroboter `saugroboter` und Schlafenszeit `schlafenszeit`; Code in `src/toymap.js` und `src/toys.js`; Karte 1600×1000, saubere Runde 36 s mit dem Bot). Im Cup FANTASY eingetragen. Abnahme durch den Nutzer offen.
 
-### Rev 2: das ganze Zimmer (gilt, `rev: 2`; ersetzt den Prototyp darunter)
+### Rev 3: immer unter dem Bett durch (gilt, `rev: 3`)
+Vorgabe des Nutzers (2026-12-27): „Kein Schreibtisch und kein Bett mehr. Ab jetzt immer unter dem Bett durch!“ ✅ umgesetzt (Rev 3). Alles spielt auf dem Boden, es gibt keine Ebenen, Sprünge und Stürze mehr. Rundenverlauf im Uhrzeigersinn:
+1. **Spielteppich**: Startgerade nach Norden auf der aufgedruckten Straße, dann die **Parkettkurve** (glatt wie mit Socken, Straße aus Malerkrepp).
+2. **Holzeisenbahn**: die lange Gerade nach Osten kreuzt das Oval zweimal (Schranken).
+3. **Unter dem Bett**: weiße Pfeile und ein Bildschild führen in das schwarz-gelb umrandete Tor an der Bettseite. Beim Heranfahren blendet das Bett aus und man sieht den Weg darunter: dunkel, aber lesbar, Malerkrepp-Ränder, Kartons mit hellem Rand, Staub, Lattenrost, Monster-Kuscheltier mit leuchtenden Augen, Licht an den Toren. Wahl: der gefegte Weg um den Karton herum oder die kürzere **Staubspur** (bremst, macht grau; lohnt sich für Geländewagen). Ausfahrt an der Südseite.
+4. **Spielzeug vor dem Bett**: Kurven um ein großes Xylophon mit Spielzeugtruhe und Wäschekorb, dann um die Spielzeuggarage. Wahl: außen herum oder durch die **Knete-Gasse** neben der Garage (kürzer, aber bunt und bremsend). Knete-Fladen am Rand der Geraden.
+5. **Klemmbaustein-Stadt** als offenes Feld wie bisher; davor rollen Murmeln aus einem umgekippten Glas über die Straße.
+6. **Waschbucht** neben der letzten Kurve: blaue Fliesen, Schaum, drehende Bürstenrollen, Wasserstrahlen, großes Schild mit Auto unter der Dusche; Pfeile leuchten gelb, solange man dreckig ist. Einzige Waschstelle.
+
+Mauern aus Bauklötzen trennen Teppich, Stadt und den Bereich vor dem Bett (keine Abkürzung durch die Mitte).
+
+Ereignisse: `spielzeug` (Zug, Aufziehauto, Murmeln aus dem Glas, Dominoturm), `saugroboter` (ab Runde 2 putzt er die Strecke selbst, hin und her auf der ganzen Runde außer unter dem Bett; sein Sogring zieht Autos herüber und bremst sie, wer ihn berührt, wird eingesaugt und staubgrau ausgespuckt; Ansage durch Piepen, rotes Licht und Warndreieck; an der Startlinie fährt er neben der Straße), `schlafenszeit` (letzte Runde: Licht aus; der Sternenprojektor auf dem Nachttisch wirft drehende Lichtkegel mit Sternen, kein Mond mehr; das Nachtlicht hält Ziellinie und Aufstellung hell).
+
+Lied `toys` unverändert, unter dem Bett gedämpft (jetzt in jeder Runde).
+
+### Rev 2: das ganze Zimmer (2026-11-21 bis 2026-12-27, ersetzt durch Rev 3)
 Ein Kinderzimmer mit Wänden ringsum; die Autos sind Spielzeugautos, die Möbel riesig (breite Parkettdielen, ein Lineal mit Millimeterstrichen). Rundenverlauf im Uhrzeigersinn:
 1. **Spielteppich**: Startgerade nach Norden auf der aufgedruckten Straße (Zebrastreifen, gedruckte Häuser, Bäume, Teich), lange Gerade bis zur Kurve; Puppenhaus und Spielzeugkiste auf dem Teppich. Das Nachtlicht an der Wand daneben.
 2. **Parkettkurve** (glatt wie mit Socken, Straße aus Malerkrepp), Fenster mit Gardine und Lichtstrahlen.
