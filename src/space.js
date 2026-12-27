@@ -217,7 +217,7 @@ function updateImpacts(T, dt) {
 
 // it strikes: a flash, everything near is thrown away and gets dusty, a small crater in the ground; the pixels its dust will cover, sorted by distance
 function strike(T, I) {
-  const { W, H, ter, near: nr, path, nrm, N, space: S } = T, R = 74, x0 = Math.max(0, Math.round(I.x) - R), y0 = Math.max(0, Math.round(I.y) - R), w = Math.min(W, x0 + 2 * R) - x0, h = Math.min(H, y0 + 2 * R) - y0;
+  const { W, H, ter, near: nr, path, nrm, N, space: S } = T, R = 84, x0 = Math.max(0, Math.round(I.x) - R), y0 = Math.max(0, Math.round(I.y) - R), w = Math.min(W, x0 + 2 * R) - x0, h = Math.min(H, y0 + 2 * R) - y0;
   snap(T, x0, y0, w, h);
   const p0 = path[I.i], n0 = nrm[I.i], sd = I.side ? Math.sign((I.x - p0.x) * n0.x + (I.y - p0.y) * n0.y) || 1 : 0, J = [];
   for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {

@@ -103,16 +103,24 @@ export function* spaceTerrain(S) {
   yield;
   // ----- the asteroid field: an open platform grid round the road, wider in the middle, with big asteroids (solid) that part it into three lanes -----
   const B = def.belt, b0 = nearestIdx(path, B.from[0], B.from[1]), b1 = nearestIdx(path, B.to[0], B.to[1]), bl = (b1 - b0 + N) % N;
-  const bw = new Float32Array(A).fill(1e9);
+  // (only the box round it: how far a pixel is inside the platform, < 0 = on it)
+  let bx0 = MW, by0 = MH, bx1 = 0, by1 = 0;
+  for (let k = 0; k <= bl; k += 8) { const p = path[(b0 + k) % N]; bx0 = Math.min(bx0, p.x); by0 = Math.min(by0, p.y); bx1 = Math.max(bx1, p.x); by1 = Math.max(by1, p.y); }
+  bx0 = Math.max(0, Math.floor(bx0 - B.half - 20)); by0 = Math.max(0, Math.floor(by0 - B.half - 20)); bx1 = Math.min(MW, Math.ceil(bx1 + B.half + 20)); by1 = Math.min(MH, Math.ceil(by1 + B.half + 20));
+  const BW = bx1 - bx0, bw = new Float32Array(BW * (by1 - by0)).fill(1e9);
   for (let k = 0; k <= bl; k += 2) {
     const i = (b0 + k) % N, p = path[i], w = HALF + (B.half - HALF) * clamp(Math.min(k, bl - k) / 32, 0, 1), R = Math.ceil(w + 1);
-    for (let y = Math.max(0, Math.floor(p.y - R)); y <= Math.min(MH - 1, p.y + R); y++) for (let x = Math.max(0, Math.floor(p.x - R)); x <= Math.min(MW - 1, p.x + R); x++) {
-      const j = y * MW + x, dd = Math.hypot(x + .5 - p.x, y + .5 - p.y) - w;
-      if (dd < bw[j]) bw[j] = dd;
+    for (let y = Math.max(by0, Math.floor(p.y - R)); y <= Math.min(by1 - 1, p.y + R); y++) for (let x = Math.max(bx0, Math.floor(p.x - R)); x <= Math.min(bx1 - 1, p.x + R); x++) {
+      const q = (y - by0) * BW + x - bx0, dx = x + .5 - p.x, dy = y + .5 - p.y, m = bw[q] + w;
+      if (m > 0 && dx * dx + dy * dy < m * m) bw[q] = Math.sqrt(dx * dx + dy * dy) - w;
     }
   }
-  for (let j = 0; j < A; j++) if (bw[j] < 6) bw[j] += (vnoise((j % MW) * .06, (j / MW | 0) * .06, sd + 141) - .5) * 10; // (a ragged edge: the noise only near it)
-  for (let j = 0; j < A; j++) if (bw[j] < 0 && ter[j] === 0 && !kind[j]) { ter[j] = 17; kind[j] = KD.belt; alt[j] = 1; } else if (bw[j] < 0 && ter[j] === 17 && !kind[j]) kind[j] = KD.belt;
+  for (let y = by0; y < by1; y++) for (let x = bx0; x < bx1; x++) {
+    let v = bw[(y - by0) * BW + x - bx0]; if (v >= 6) continue;
+    if (v > -6) v += (vnoise(x * .06, y * .06, sd + 141) - .5) * 10; // (a ragged edge: the noise only near it)
+    const j = y * MW + x; if (v >= 0 || kind[j]) continue;
+    if (ter[j] === 0) { ter[j] = 17; kind[j] = KD.belt; alt[j] = 1; } else if (ter[j] === 17) kind[j] = KD.belt;
+  }
   yield;
   // the asteroids: two lumps melted into one shape, a ragged outline; solid circles follow the outline
   const rockWalls = [];
